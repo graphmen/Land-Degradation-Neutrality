@@ -289,13 +289,6 @@ export default function NationalLayersPage() {
     loadCore();
   }, []);
 
-  // Automatically disable restricted mining overlay if role loses permission
-  useEffect(() => {
-    if (!permissions.canViewRestrictedLayers && activeOverlays.press_mining) {
-      setActiveOverlays((prev) => ({ ...prev, press_mining: false }));
-    }
-  }, [permissions.canViewRestrictedLayers, activeOverlays.press_mining]);
-
   // Fetch any newly enabled overlay that isn't cached yet
   useEffect(() => {
     const missing = (Object.keys(activeOverlays) as OverlayKey[]).filter(
@@ -664,11 +657,7 @@ export default function NationalLayersPage() {
       const chosenKeys: OverlayKey[] =
         exportScope === "plotted"
           ? (Object.keys(activeOverlays) as OverlayKey[]).filter((k) => activeOverlays[k])
-          : (Object.keys(exportLayers) as OverlayKey[]).filter(
-              (k) =>
-                exportLayers[k] &&
-                !(k === "press_mining" && !permissions.canViewRestrictedLayers)
-            );
+          : (Object.keys(exportLayers) as OverlayKey[]).filter((k) => exportLayers[k]);
 
       // Fetch any uncached selected layers on demand
       const pointsToExport: GovMapPoint[] = [];
