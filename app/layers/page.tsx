@@ -99,7 +99,6 @@ const OVERLAY_CONFIGS: OverlayConfig[] = [
     label: "Illegal Mining",
     ldnRole: "SO2 Driver",
     color: "#b42318",
-    restricted: true,
   },
   {
     key: "mobile_modular",
@@ -453,12 +452,6 @@ export default function NationalLayersPage() {
               const pts: GovMapPoint[] = [];
               const polys: GovMapPolygon[] = [];
               for (const r of json.records ?? []) {
-                if (
-                  r.governance?.sensitivity === "restricted" &&
-                  !permissions.canViewRestrictedLayers
-                ) {
-                  continue;
-                }
                 const isIntervention = r.module_id === "so4_interventions";
                 const color = isIntervention ? "#1d4ed8" : "#d97706";
                 const label = isIntervention
@@ -1032,16 +1025,6 @@ export default function NationalLayersPage() {
                 );
               })}
             </div>
-
-            {!permissions.canViewRestrictedLayers && (
-              <div className="gov-alert gov-alert-amber" style={{ marginBottom: 10, padding: "8px 12px" }}>
-                <Lock size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span style={{ fontSize: 12 }}>
-                  <strong>RBAC ({role}):</strong> Illegal Mining (<code>PRESS-MINING</code>) overlay is
-                  restricted to National Reporting Officer & GIS Lead.
-                </span>
-              </div>
-            )}
 
             <div style={{ position: "relative" }}>
               <GovPointMap
