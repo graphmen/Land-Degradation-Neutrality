@@ -4,6 +4,7 @@ import {
   validateManifestF1,
   type CorpusLayerRow,
 } from "@/lib/corpus-manifest";
+import { readCatalogueStore } from "@/lib/dataset-catalogue";
 import { EXP_META_COLUMNS } from "@/lib/exp-meta-export";
 import { rowsToCsv } from "@/lib/exp-so1-field-export";
 
@@ -30,8 +31,21 @@ export async function GET(req: Request): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(req.url);
     const format = searchParams.get("format") ?? "json";
-    const layers = buildCorpusManifest();
-    const validation = validateManifestF1(layers);
+    const baseLayers = buildCorpusManifest();
+    const store = await readCatalogueStore();
+    const layers = [
+      ...store.custom_datasets.map((ds) => ({
+        ...ds,
+        ...(store.metadata_overrides[ds.layer_id] ?? {}),
+        supporting_reports: store.supporting_reports.filter((r) => r.layer_id === ds.layer_id),
+      })),
+      ...baseLayers.map((l) => ({
+        ...l,
+        ...(store.metadata_overrides[l.layer_id] ?? {}),
+        supporting_reports: store.supporting_reports.filter((r) => r.layer_id === l.layer_id),
+      })),
+    ];
+    const validation = validateManifestF1(baseLayers);
 
     const payload = {
       package_id: "CORPUS-LAYERS",

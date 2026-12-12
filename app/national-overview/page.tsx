@@ -105,6 +105,9 @@ export default function NationalOverviewPage() {
           <button type="button" className="gov-btn" onClick={loadData} disabled={loading}>
             <RefreshCw size={14} /> Refresh
           </button>
+          <Link href="/submit-data" className="gov-btn">
+            Submit Data
+          </Link>
           <Link href="/layers" className="gov-btn">
             Spatial Map
           </Link>

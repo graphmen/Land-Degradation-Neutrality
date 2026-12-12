@@ -70,3 +70,7 @@ exports/
 # Local EMA auth & audit runtime stores
 data/ema-users.json
 data/ema-access-log.json
+
+# Runtime uploaded dataset metadata & supporting reports
+data/dataset-catalogue.json
+public/uploads/reports/

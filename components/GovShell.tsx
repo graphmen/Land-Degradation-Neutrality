@@ -21,6 +21,7 @@ import {
   Database,
   SlidersHorizontal,
   HelpCircle,
+  Upload,
   Menu,
   X,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import {
 
 const PRIMARY_NAV = [
   { href: "/national-overview", label: "Country Profile", icon: Landmark },
+  { href: "/submit-data", label: "Submit Data", icon: Upload },
   { href: "/evidence/registry", label: "Evidence Registry", icon: FileSpreadsheet },
   { href: "/verification", label: "Verification Queue", icon: ClipboardCheck },
   { href: "/layers", label: "Spatial Layers", icon: Layers },
@@ -52,7 +54,7 @@ const EXPLORER_NAV = [
 const SYSTEM_NAV = [
   { href: "/admin", label: "System Administration", icon: Settings },
   { href: "/settings", label: "Access & Settings", icon: SlidersHorizontal },
-  { href: "/support", label: "Help, Q&A & Feedback", icon: HelpCircle },
+  { href: "/support", label: "Contact Admin & Help", icon: HelpCircle },
 ];
 
 const FULLBLEED_ROUTES = ["/ldn", "/soil", "/interventions", "/drylands", "/database"];
@@ -93,6 +95,14 @@ function GovShellInner({ children }: { children: React.ReactNode }) {
               <option value="2022-2025">2022–2025 (Next Cycle)</option>
             </select>
           </label>
+          <span style={{ opacity: 0.35 }} className="gov-mobile-hide">|</span>
+          <Link
+            href="/support"
+            className="gov-mobile-hide"
+            style={{ color: "#d6e2db", textDecoration: "none", fontWeight: 500, whiteSpace: "nowrap" }}
+          >
+            Contact Admin
+          </Link>
           <span style={{ opacity: 0.35 }}>|</span>
           {user ? (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -294,7 +304,17 @@ function GovShellInner({ children }: { children: React.ReactNode }) {
 
       <footer className="gov-footer">
         <span>Environmental Management Agency (EMA), Republic of Zimbabwe</span>
-        <span>UNCCD PRAIS 4 · Cycle {period}</span>
+        <span style={{ display: "inline-flex", gap: 12, alignItems: "center" }}>
+          <Link href="/submit-data" style={{ color: "#005a2b", textDecoration: "none", fontWeight: 600 }}>
+            Submit Data
+          </Link>
+          <span style={{ color: "#cbd2d9" }}>|</span>
+          <Link href="/support" style={{ color: "#005a2b", textDecoration: "none", fontWeight: 600 }}>
+            Contact Admin
+          </Link>
+          <span style={{ color: "#cbd2d9" }} className="gov-mobile-hide">|</span>
+          <span className="gov-mobile-hide">UNCCD PRAIS 4 · Cycle {period}</span>
+        </span>
       </footer>
     </div>
   );
