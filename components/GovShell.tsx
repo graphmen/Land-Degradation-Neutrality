@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   HelpCircle,
   Upload,
+  Smartphone,
   Menu,
   X,
 } from "lucide-react";
@@ -52,6 +53,7 @@ const EXPLORER_NAV = [
 ];
 
 const SYSTEM_NAV = [
+  { href: "/mobile-app", label: "Mobile Field App", icon: Smartphone },
   { href: "/admin", label: "System Administration", icon: Settings },
   { href: "/settings", label: "Access & Settings", icon: SlidersHorizontal },
   { href: "/support", label: "Contact Admin & Help", icon: HelpCircle },
@@ -305,6 +307,10 @@ function GovShellInner({ children }: { children: React.ReactNode }) {
       <footer className="gov-footer">
         <span>Environmental Management Agency (EMA), Republic of Zimbabwe</span>
         <span style={{ display: "inline-flex", gap: 12, alignItems: "center" }}>
+          <Link href="/mobile-app" style={{ color: "#005a2b", textDecoration: "none", fontWeight: 600 }}>
+            Download Mobile App
+          </Link>
+          <span style={{ color: "#cbd2d9" }}>|</span>
           <Link href="/submit-data" style={{ color: "#005a2b", textDecoration: "none", fontWeight: 600 }}>
             Submit Data
           </Link>
