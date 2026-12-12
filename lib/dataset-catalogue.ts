@@ -48,9 +48,11 @@ export type DatasetCatalogueStore = {
   supporting_reports: SupportingReport[];
 };
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL ? path.join("/tmp", "ema-data") : path.join(process.cwd(), "data");
 const CATALOGUE_PATH = path.join(DATA_DIR, "dataset-catalogue.json");
-export const REPORTS_UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "reports");
+export const REPORTS_UPLOAD_DIR = process.env.VERCEL
+  ? path.join("/tmp", "ema-uploads", "reports")
+  : path.join(process.cwd(), "public", "uploads", "reports");
 
 export async function readCatalogueStore(): Promise<DatasetCatalogueStore> {
   try {

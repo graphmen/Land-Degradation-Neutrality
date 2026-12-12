@@ -4,7 +4,9 @@ import path from "path";
 
 export const dynamic = "force-dynamic";
 
-const MODULAR_STORE_PATH = path.join(process.cwd(), "public", "modular-field-submissions.json");
+const MODULAR_STORE_PATH = process.env.VERCEL
+  ? path.join("/tmp", "modular-field-submissions.json")
+  : path.join(process.cwd(), "public", "modular-field-submissions.json");
 
 type ModularStore = {
   updated_at: string;

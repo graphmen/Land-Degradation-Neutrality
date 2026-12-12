@@ -5,7 +5,9 @@ import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const FEEDBACK_PATH = path.join(process.cwd(), "public", "support-feedback.json");
+const FEEDBACK_PATH = process.env.VERCEL
+  ? path.join("/tmp", "support-feedback.json")
+  : path.join(process.cwd(), "public", "support-feedback.json");
 
 export type FeedbackEntry = {
   id: string;

@@ -46,7 +46,7 @@ export type AccessLogEvent = {
 export const SESSION_COOKIE_NAME = "ema_ldn_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL ? path.join("/tmp", "ema-auth-data") : path.join(process.cwd(), "data");
 const USERS_FILE = path.join(DATA_DIR, "ema-users.json");
 const ACCESS_LOG_FILE = path.join(DATA_DIR, "ema-access-log.json");
 

@@ -27,17 +27,36 @@ type CatalogueDataset = {
 
 type TabId = "register" | "metadata_reports" | "field_record";
 
-const ZIM_PROVINCES = [
-  "Bulawayo",
-  "Harare",
-  "Manicaland",
-  "Mashonaland Central",
-  "Mashonaland East",
-  "Mashonaland West",
-  "Masvingo",
-  "Matabeleland North",
-  "Matabeleland South",
-  "Midlands",
+const ZIM_PROVINCE_DISTRICTS: Record<string, string[]> = {
+  Bulawayo: ["Bulawayo"],
+  Harare: ["Harare", "Chitungwiza", "Epworth"],
+  Manicaland: ["Buhera", "Chimanimani", "Chipinge", "Makoni", "Mutare", "Mutasa", "Nyanga"],
+  "Mashonaland Central": ["Bindura", "Mbire", "Guruve", "Mazowe", "Mount Darwin", "Rushinga", "Shamva", "Muzarabani"],
+  "Mashonaland East": ["Chikomba", "Goromonzi", "Hwedza", "Marondera", "Mudzi", "Murehwa", "Mutoko", "Seke", "Uzumba-Maramba-Pfungwe"],
+  "Mashonaland West": ["Chegutu", "Hurungwe", "Kariba", "Makonde", "Mhondoro-Ngezi", "Sanyati", "Zvimba"],
+  Masvingo: ["Bikita", "Chiredzi", "Chivi", "Gutu", "Masvingo", "Mwenezi", "Zaka"],
+  "Matabeleland North": ["Binga", "Bubi", "Hwange", "Lupane", "Nkayi", "Tsholotsho", "Umguza"],
+  "Matabeleland South": ["Beitbridge", "Bulilima", "Mangwe", "Gwanda", "Insiza", "Matobo", "Umzingwane"],
+  Midlands: ["Chirumhanzu", "Gokwe North", "Gokwe South", "Gweru", "Kwekwe", "Mberengwa", "Shurugwi", "Zvishavane"],
+};
+
+const RESTORATION_PRACTICES = [
+  "Reforestation / Afforestation",
+  "Vetiver Grass Planting",
+  "Contour Ridges & Terracing",
+  "Gabions / Gully Reclamation",
+  "Wetland Protection & Fencing",
+  "Conservation Agriculture (Pfumvudza)",
+  "Controlled / Holistic Grazing",
+  "Invasive Species Clearing & Rehab",
+];
+
+const PRESSURE_CATEGORIES = [
+  "Invasive Alien Species",
+  "Illegal Mining / Panning",
+  "Gully / Sheet Erosion",
+  "Deforestation / Tree Clearing",
+  "Veld Fire Scar",
 ];
 
 function formatBytes(n: number) {
@@ -888,24 +907,30 @@ export default function SubmitDataPage() {
                   className="gov-select"
                   style={{ width: "100%" }}
                   value={recProvince}
-                  onChange={(e) => setRecProvince(e.target.value)}
+                  onChange={(e) => {
+                    setRecProvince(e.target.value);
+                    setRecDistrict("");
+                  }}
                 >
-                  {ZIM_PROVINCES.map((p) => (
+                  {Object.keys(ZIM_PROVINCE_DISTRICTS).map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>District *</label>
-                <input
-                  type="text"
-                  className="gov-input"
+                <select
+                  className="gov-select"
                   style={{ width: "100%" }}
-                  placeholder="e.g. Bikita"
                   value={recDistrict}
                   onChange={(e) => setRecDistrict(e.target.value)}
                   required
-                />
+                >
+                  <option value="">-- Select District --</option>
+                  {(ZIM_PROVINCE_DISTRICTS[recProvince] ?? []).map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Ward</label>
@@ -934,15 +959,22 @@ export default function SubmitDataPage() {
               </div>
               <div>
                 <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
-                  Category / Practice
+                  Category / Practice *
                 </label>
-                <input
-                  type="text"
-                  className="gov-input"
+                <select
+                  className="gov-select"
                   style={{ width: "100%" }}
                   value={recCategory}
                   onChange={(e) => setRecCategory(e.target.value)}
-                />
+                >
+                  {(recModule === "so4_interventions" ? RESTORATION_PRACTICES : PRESSURE_CATEGORIES).map(
+                    (opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    )
+                  )}
+                </select>
               </div>
               <div>
                 <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
