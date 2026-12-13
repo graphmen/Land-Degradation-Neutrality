@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
-import { AlertTriangle, Camera as CameraIcon, Lock, Save } from "lucide-react";
+import { Camera as CameraIcon, Save } from "lucide-react";
 import GpsPolygonCapture from "./GpsPolygonCapture";
+import MobilePickList from "./MobilePickList";
+import { MobileSingleChoice } from "./MobileChoiceGroup";
 import {
   ZIMBABWE_PROVINCE_DISTRICTS,
   loadEnumeratorProfile,
@@ -147,83 +149,53 @@ export default function PressureForm({ onSuccess, onError, onSaved }: PressureFo
       className="mobile-card"
       style={{ maxWidth: 620, margin: "0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 13 }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
-          <AlertTriangle size={17} color="#b45309" /> Degradation Pressure Report
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #e6ede8", paddingBottom: 10 }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: "#043016" }}>
+          Degradation Pressure Report
         </h2>
         {theme === "illegal_mining" && (
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              fontSize: 11,
-              fontWeight: 600,
-              padding: "2px 8px",
-              borderRadius: 4,
-              background: "#fef2f2",
-              color: "#b42318",
-              border: "1px solid #fecaca",
-            }}
-          >
-            <Lock size={10} /> Restricted
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#991b1b" }}>
+            ● Restricted Access
           </span>
         )}
       </div>
 
-      <div className="form-group">
-        <label className="form-label">Pressure Category</label>
-        <select className="form-input" value={theme} onChange={(e) => setTheme(e.target.value)}>
-          {PRESSURE_THEMES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-              {t.restricted ? " (Restricted)" : ""}
-            </option>
-          ))}
-        </select>
+      <MobilePickList
+        label="Pressure Category"
+        value={theme}
+        required
+        options={PRESSURE_THEMES.map((t) => ({
+          value: t.id,
+          label: t.label,
+          sublabel: t.restricted ? "Restricted enforcement layer" : undefined,
+        }))}
+        onChange={setTheme}
+      />
+
+      <div className="form-grid-2">
+        <MobilePickList
+          label="Province"
+          value={province}
+          required
+          placeholder="Select province..."
+          options={Object.keys(ZIMBABWE_PROVINCE_DISTRICTS)}
+          onChange={(val) => {
+            setProvince(val);
+            setDistrict("");
+          }}
+        />
+        <MobilePickList
+          label="District"
+          value={district}
+          required
+          disabled={!province}
+          placeholder={province ? "Select district..." : "Select province first"}
+          options={ZIMBABWE_PROVINCE_DISTRICTS[province] ?? []}
+          onChange={setDistrict}
+        />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <div className="form-group">
-          <label className="form-label">Province</label>
-          <select
-            className="form-input"
-            value={province}
-            onChange={(e) => {
-              setProvince(e.target.value);
-              setDistrict("");
-            }}
-            required
-          >
-            <option value="">Select…</option>
-            {Object.keys(ZIMBABWE_PROVINCE_DISTRICTS).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">District</label>
-          <select
-            className="form-input"
-            value={district}
-            disabled={!province}
-            onChange={(e) => setDistrict(e.target.value)}
-            required
-          >
-            <option value="">Select…</option>
-            {(ZIMBABWE_PROVINCE_DISTRICTS[province] ?? []).map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="form-grid-2">
         <div className="form-group">
           <label className="form-label">Ward</label>
           <input
@@ -245,6 +217,32 @@ export default function PressureForm({ onSuccess, onError, onSaved }: PressureFo
           />
         </div>
       </div>
+
+      <MobileSingleChoice
+        label="Degradation Severity"
+        value={severity}
+        columns={3}
+        required
+        options={[
+          { value: "low", label: "Low" },
+          { value: "moderate", label: "Moderate" },
+          { value: "severe", label: "Severe" },
+        ]}
+        onChange={setSeverity}
+      />
+
+      <MobileSingleChoice
+        label="Enforcement Status"
+        value={enforcementStatus}
+        columns={2}
+        options={[
+          { value: "reported", label: "Reported" },
+          { value: "notice_issued", label: "Notice Issued" },
+          { value: "remediation_active", label: "Remediation Active" },
+          { value: "resolved", label: "Resolved" },
+        ]}
+        onChange={setEnforcementStatus}
+      />
 
       <GpsPolygonCapture
         value={geometry}
@@ -277,19 +275,9 @@ export default function PressureForm({ onSuccess, onError, onSaved }: PressureFo
         />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+      <div className="form-grid-2">
         <div className="form-group">
-          <label className="form-label">Severity</label>
-          <select className="form-input" value={severity} onChange={(e) => setSeverity(e.target.value)}>
-            <option value="low">Low</option>
-            <option value="moderate">Moderate</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Affected (ha)</label>
+          <label className="form-label">Affected Area (ha)</label>
           <input
             type="number"
             step="0.01"
@@ -300,11 +288,9 @@ export default function PressureForm({ onSuccess, onError, onSaved }: PressureFo
           />
         </div>
 
-        <div className="form-group">
-          <label className="form-label">
-            {theme === "invasive" ? "Cleared (ha)" : "Action Status"}
-          </label>
-          {theme === "invasive" ? (
+        {theme === "invasive" && (
+          <div className="form-group">
+            <label className="form-label">Cleared Area (ha)</label>
             <input
               type="number"
               step="0.01"
@@ -313,18 +299,8 @@ export default function PressureForm({ onSuccess, onError, onSaved }: PressureFo
               value={clearedHa}
               onChange={(e) => setClearedHa(e.target.value)}
             />
-          ) : (
-            <select
-              className="form-input"
-              value={enforcementStatus}
-              onChange={(e) => setEnforcementStatus(e.target.value)}
-            >
-              <option value="reported">Reported</option>
-              <option value="order_issued">EMA Order Issued</option>
-              <option value="rehabilitating">Under Rehab</option>
-            </select>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="form-group">

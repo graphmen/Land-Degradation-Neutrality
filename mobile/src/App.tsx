@@ -26,6 +26,8 @@ import DrylandsForm from "./components/DrylandsForm";
 import PressureForm from "./components/PressureForm";
 import InterventionForm from "./components/InterventionForm";
 import DraftQueue from "./components/DraftQueue";
+import WelcomeScreen from "./components/WelcomeScreen";
+import MobilePickList from "./components/MobilePickList";
 import { getDrylandsDrafts, getLdnDrafts, getSoilDrafts } from "./lib/db";
 import {
   deleteModularSubmission,
@@ -61,7 +63,9 @@ const MODULE_ICONS: Record<ModuleId, typeof Trees> = {
 };
 
 export default function App() {
+  const [showWelcome, setShowWelcome] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>("home");
+  const [testingConn, setTestingConn] = useState(false);
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -181,6 +185,43 @@ export default function App() {
     showToast("success", "Officer profile saved.");
     window.setTimeout(() => setProfileSaved(false), 2500);
   };
+
+  const handleTestConnection = async () => {
+    const baseUrl = (profile.apiBaseUrl || "").trim().replace(/\/$/, "");
+    if (!baseUrl) {
+      showToast("error", "Enter the EMA Platform Server URL first.");
+      return;
+    }
+    setTestingConn(true);
+    try {
+      const res = await fetch(`${baseUrl}/api/submit/modular`, { method: "GET" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      showToast("success", `Connected to EMA server (${baseUrl}). Ready to sync.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network unreachable";
+      showToast("error", `Cannot reach ${baseUrl} (${msg}). Enter your live HTTPS portal URL.`);
+    } finally {
+      setTestingConn(false);
+    }
+  };
+
+  if (showWelcome) {
+    return (
+      <WelcomeScreen
+        profile={profile}
+        online={online}
+        totalPending={totalPending}
+        onEnterWorkspace={() => {
+          setShowWelcome(false);
+          setActiveTab("home");
+        }}
+        onOpenProfile={() => {
+          setShowWelcome(false);
+          setActiveTab("profile");
+        }}
+      />
+    );
+  }
 
   return (
     <div className="mobile-app-shell">
@@ -536,6 +577,7 @@ export default function App() {
             </div>
 
             <DraftQueue
+              apiBaseUrl={profile.apiBaseUrl}
               onSuccess={(m) => {
                 showToast("success", m);
                 refreshQueueCounts();
@@ -580,40 +622,22 @@ export default function App() {
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Default Province</label>
-              <select
-                className="form-input form-select"
-                value={profile.province}
-                onChange={(e) =>
-                  setProfile({ ...profile, province: e.target.value, district: "" })
-                }
-              >
-                <option value="">Select province…</option>
-                {Object.keys(ZIMBABWE_PROVINCE_DISTRICTS).map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MobilePickList
+              label="Default Province"
+              value={profile.province}
+              options={Object.keys(ZIMBABWE_PROVINCE_DISTRICTS)}
+              placeholder="Select province..."
+              onChange={(val) => setProfile({ ...profile, province: val, district: "" })}
+            />
 
-            <div className="form-group">
-              <label className="form-label">Default District</label>
-              <select
-                className="form-input form-select"
-                value={profile.district}
-                disabled={!profile.province}
-                onChange={(e) => setProfile({ ...profile, district: e.target.value })}
-              >
-                <option value="">Select district…</option>
-                {(ZIMBABWE_PROVINCE_DISTRICTS[profile.province] ?? []).map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MobilePickList
+              label="Default District"
+              value={profile.district}
+              options={ZIMBABWE_PROVINCE_DISTRICTS[profile.province] ?? []}
+              placeholder={profile.province ? "Select district..." : "Select province first"}
+              disabled={!profile.province}
+              onChange={(val) => setProfile({ ...profile, district: val })}
+            />
 
             <div className="form-group">
               <label className="form-label">Default Ward (Optional)</label>
@@ -627,13 +651,23 @@ export default function App() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">EMA Platform API URL</label>
+              <label className="form-label">EMA National Server URL (HTTPS)</label>
               <input
                 type="url"
                 className="form-input"
+                placeholder="https://your-ldn-portal.vercel.app"
                 value={profile.apiBaseUrl}
                 onChange={(e) => setProfile({ ...profile, apiBaseUrl: e.target.value })}
               />
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ marginTop: 6 }}
+                disabled={testingConn}
+                onClick={handleTestConnection}
+              >
+                {testingConn ? "Testing Connection..." : "Test Server Connection"}
+              </button>
             </div>
 
             <button type="submit" className="btn-primary">

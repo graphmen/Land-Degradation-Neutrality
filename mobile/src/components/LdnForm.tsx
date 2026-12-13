@@ -4,9 +4,7 @@ import {
   Camera as CameraIcon,
   ChevronLeft,
   ChevronRight,
-  Layers,
   Save,
-  Trees,
 } from "lucide-react";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
 import { saveLdnDraft, getLdnDraft } from "../lib/db";
@@ -25,6 +23,7 @@ import {
 } from "../lib/code-lists";
 import { loadEnumeratorProfile } from "../lib/enumerator-profile";
 import GpsPolygonCapture from "./GpsPolygonCapture";
+import MobilePickList from "./MobilePickList";
 import type { SpatialGeometry } from "../lib/submission-envelope";
 
 interface LdnFormProps {
@@ -303,34 +302,32 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
       {/* Form Wizard Step Panels */}
       {step === 1 && (
         <div className="mobile-card">
-          <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Trees size={18} color="#043016" /> Site &amp; Spatial Boundary (Step 1/3)
+          <h3 style={{ color: "#043016" }}>
+            Site &amp; Spatial Boundary (Step 1/3)
           </h3>
           <p className="card-desc">Record administrative location and capture a GPS point or walk the site boundary (ha).</p>
           
-          <div className="form-group">
-            <label className="form-label">Province *</label>
-            <select className="form-input form-select" value={province} onChange={(e) => {
-              setProvince(e.target.value);
+          <MobilePickList
+            label="Province"
+            value={province}
+            required
+            placeholder="Select Province..."
+            options={Object.keys(PROVINCE_DISTRICTS)}
+            onChange={(val) => {
+              setProvince(val);
               setDist("");
-            }}>
-              <option value="">-- Select Province --</option>
-              {Object.keys(PROVINCE_DISTRICTS).map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
+            }}
+          />
 
-          <div className="form-group">
-            <label className="form-label">District *</label>
-            <select 
-              className="form-input form-select" 
-              value={dist} 
-              onChange={(e) => setDist(e.target.value)}
-              disabled={!province}
-            >
-              <option value="">{province ? "-- Select District --" : "-- Select Province First --"}</option>
-              {province && PROVINCE_DISTRICTS[province].map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
+          <MobilePickList
+            label="District"
+            value={dist}
+            required
+            disabled={!province}
+            placeholder={province ? "Select District..." : "Select Province First"}
+            options={province ? PROVINCE_DISTRICTS[province] : []}
+            onChange={setDist}
+          />
 
           <div className="form-group">
             <label className="form-label">Ward Number</label>
@@ -366,18 +363,19 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
 
       {step === 2 && (
         <div className="mobile-card">
-          <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Layers size={18} color="#043016" /> Land Cover &amp; Use — UNCCD SO1-1 (Step 2/3)
+          <h3 style={{ color: "#043016" }}>
+            Land Cover &amp; Use — UNCCD SO1-1 (Step 2/3)
           </h3>
           <p className="card-desc">Classify the UNCCD 7-class land cover and primary land use.</p>
 
-          <div className="form-group">
-            <label className="form-label">Landcover Class *</label>
-            <select className="form-input form-select" value={landcov} onChange={(e) => setLandcov(e.target.value)}>
-              <option value="">-- Select Class --</option>
-              {LANDCOVERS.map(lc => <option key={lc} value={lc}>{lc}</option>)}
-            </select>
-          </div>
+          <MobilePickList
+            label="Landcover Class"
+            value={landcov}
+            required
+            placeholder="Select Class..."
+            options={LANDCOVERS}
+            onChange={setLandcov}
+          />
 
           <div className="form-group">
             <label className="form-label">Land Use Type *</label>

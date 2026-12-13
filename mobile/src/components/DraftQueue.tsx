@@ -11,23 +11,26 @@ import {
 import type { LdnDraft, SoilDraft, DrylandsDraft } from "../lib/db";
 
 interface DraftQueueProps {
+  apiBaseUrl?: string;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
   onEditDraft: (id: string, type: "ldn" | "soil" | "drylands") => void;
 }
 
-export default function DraftQueue({ onSuccess, onError, onEditDraft }: DraftQueueProps) {
+export default function DraftQueue({ apiBaseUrl, onSuccess, onError, onEditDraft }: DraftQueueProps) {
   const [ldnDrafts, setLdnDrafts] = useState<LdnDraft[]>([]);
   const [soilDrafts, setSoilDrafts] = useState<SoilDraft[]>([]);
   const [drylandsDrafts, setDrylandsDrafts] = useState<DrylandsDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
-  // National telemetry hub (Next.js). Override with VITE_API_BASE_URL at build time.
-  const serverUrl =
+  // Use configured Officer Profile server URL (never hardcode localhost on mobile)
+  const serverUrl = (
+    apiBaseUrl ||
     import.meta.env.VITE_API_BASE_URL ||
     import.meta.env.VITE_TELEMETRY_URL ||
-    "http://localhost:3000";
+    "http://localhost:3000"
+  ).replace(/\/$/, "");
 
   const loadDrafts = async () => {
     setLoading(true);
@@ -109,14 +112,7 @@ export default function DraftQueue({ onSuccess, onError, onEditDraft }: DraftQue
             await deleteLdnDraft(draft.id);
           }
         } else {
-          // Dev mock fallback for localhost only
-          if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
-            console.warn("Backend submit not available, performing simulated offline-sync...");
-            ldnSuccess++;
-            await deleteLdnDraft(draft.id);
-          } else {
-            failedCount++;
-          }
+          failedCount++;
         }
       } catch (err) {
         if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {

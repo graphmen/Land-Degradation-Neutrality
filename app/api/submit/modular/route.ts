@@ -4,6 +4,16 @@ import path from "path";
 
 export const dynamic = "force-dynamic";
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
+
 const MODULAR_STORE_PATH = process.env.VERCEL
   ? path.join("/tmp", "modular-field-submissions.json")
   : path.join(process.cwd(), "public", "modular-field-submissions.json");
@@ -30,11 +40,14 @@ export async function GET(req: Request) {
   const records = moduleId
     ? store.records.filter((r) => r.module_id === moduleId)
     : store.records;
-  return NextResponse.json({
-    updated_at: store.updated_at,
-    count: records.length,
-    records,
-  });
+  return NextResponse.json(
+    {
+      updated_at: store.updated_at,
+      count: records.length,
+      records,
+    },
+    { headers: CORS_HEADERS }
+  );
 }
 
 /**
@@ -51,7 +64,7 @@ export async function POST(req: Request) {
     if (!submissionId || !moduleId) {
       return NextResponse.json(
         { success: false, error: "submission_id and module_id are required" },
-        { status: 400 }
+        { status: 400, headers: CORS_HEADERS }
       );
     }
 
@@ -80,15 +93,18 @@ export async function POST(req: Request) {
 
     await fs.writeFile(MODULAR_STORE_PATH, JSON.stringify(store, null, 2), "utf-8");
 
-    return NextResponse.json({
-      success: true,
-      submission_id: submissionId,
-      module_id: moduleId,
-      deduplicated: existingIdx >= 0,
-      total_modular_records: store.count,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        submission_id: submissionId,
+        module_id: moduleId,
+        deduplicated: existingIdx >= 0,
+        total_modular_records: store.count,
+      },
+      { headers: CORS_HEADERS }
+    );
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json({ success: false, error: message }, { status: 500, headers: CORS_HEADERS });
   }
 }

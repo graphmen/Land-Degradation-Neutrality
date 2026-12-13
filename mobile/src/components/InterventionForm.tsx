@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
-import { Camera as CameraIcon, Save, ShieldCheck } from "lucide-react";
+import { Camera as CameraIcon, Save } from "lucide-react";
 import GpsPolygonCapture from "./GpsPolygonCapture";
+import MobilePickList from "./MobilePickList";
+import { MobileSingleChoice } from "./MobileChoiceGroup";
 import {
   ZIMBABWE_PROVINCE_DISTRICTS,
   loadEnumeratorProfile,
@@ -168,12 +170,12 @@ export default function InterventionForm({
       className="mobile-card"
       style={{ maxWidth: 620, margin: "0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 13 }}
     >
-      <h2 style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
-        <ShieldCheck size={17} color="#0b4f2a" /> Restoration &amp; Bright Spot (SO4 / SO5)
+      <h2 style={{ fontSize: 16, fontWeight: 700, color: "#043016", borderBottom: "1px solid #e6ede8", paddingBottom: 10 }}>
+        Restoration &amp; Bright Spot (SO4 / SO5)
       </h2>
 
       <div className="form-group">
-        <label className="form-label">Project / Intervention Site Name</label>
+        <label className="form-label">Project / Intervention Site Name *</label>
         <input
           type="text"
           className="form-input"
@@ -184,81 +186,59 @@ export default function InterventionForm({
         />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 10 }}>
-        <div className="form-group">
-          <label className="form-label">LDN Response Hierarchy</label>
-          <select
-            className="form-input"
-            value={hierarchy}
-            onChange={(e) => setHierarchy(e.target.value as "avoid" | "reduce" | "reverse")}
-          >
-            <option value="avoid">Avoid Degradation</option>
-            <option value="reduce">Reduce Degradation</option>
-            <option value="reverse">Reverse / Restore</option>
-          </select>
-        </div>
+      <MobileSingleChoice
+        label="LDN Response Hierarchy"
+        value={hierarchy}
+        columns={3}
+        required
+        options={[
+          { value: "avoid", label: "Avoid" },
+          { value: "reduce", label: "Reduce" },
+          { value: "reverse", label: "Reverse" },
+        ]}
+        onChange={(v) => setHierarchy(v as "avoid" | "reduce" | "reverse")}
+      />
 
-        <div className="form-group">
-          <label className="form-label">SLM Practice</label>
-          <select className="form-input" value={practice} onChange={(e) => setPractice(e.target.value)}>
-            {SLM_PRACTICES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
+      <MobilePickList
+        label="SLM Practice"
+        value={practice}
+        required
+        options={SLM_PRACTICES}
+        onChange={setPractice}
+      />
+
+      <div className="form-grid-2">
+        <MobilePickList
+          label="Province"
+          value={province}
+          required
+          placeholder="Select province..."
+          options={Object.keys(ZIMBABWE_PROVINCE_DISTRICTS)}
+          onChange={(val) => {
+            setProvince(val);
+            setDistrict("");
+          }}
+        />
+        <MobilePickList
+          label="District"
+          value={district}
+          required
+          disabled={!province}
+          placeholder={province ? "Select district..." : "Select province first"}
+          options={ZIMBABWE_PROVINCE_DISTRICTS[province] ?? []}
+          onChange={setDistrict}
+        />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 0.8fr", gap: 8 }}>
-        <div className="form-group">
-          <label className="form-label">Province</label>
-          <select
-            className="form-input"
-            value={province}
-            onChange={(e) => {
-              setProvince(e.target.value);
-              setDistrict("");
-            }}
-            required
-          >
-            <option value="">Select…</option>
-            {Object.keys(ZIMBABWE_PROVINCE_DISTRICTS).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">District</label>
-          <select
-            className="form-input"
-            value={district}
-            disabled={!province}
-            onChange={(e) => setDistrict(e.target.value)}
-            required
-          >
-            <option value="">Select…</option>
-            {(ZIMBABWE_PROVINCE_DISTRICTS[province] ?? []).map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Ward</label>
-          <input
-            type="text"
-            className="form-input"
-            placeholder="Ward"
-            value={ward}
-            onChange={(e) => setWard(e.target.value)}
-          />
-        </div>
+      <div className="form-group">
+        <label className="form-label">Ward</label>
+        <input
+          type="text"
+          className="form-input"
+          placeholder="e.g. Ward 14"
+          value={ward}
+          onChange={(e) => setWard(e.target.value)}
+        />
       </div>
 
       <GpsPolygonCapture

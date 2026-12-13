@@ -5,6 +5,17 @@ import { supabaseInsertLdn } from "@/lib/supabase-rest";
 
 export const dynamic = "force-dynamic";
 
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    },
+  });
+}
+
 /** Mobile queue upload: Supabase first, JSON cache second (Step 2.3). */
 export async function POST(req: Request) {
   try {
