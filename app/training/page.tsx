@@ -3,15 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  BookOpen,
   Download,
-  FileText,
-  Presentation,
   PlayCircle,
   ExternalLink,
   Smartphone,
   HelpCircle,
-  CheckCircle2,
 } from "lucide-react";
 
 interface ChapterItem {
@@ -223,22 +219,8 @@ export default function TrainingResourcesPage() {
           }}
         >
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: "#0b5d2d",
-                  background: "#ecfdf3",
-                  border: "1px solid #bbf7d0",
-                  padding: "3px 8px",
-                  borderRadius: 4,
-                }}
-              >
-                USER MANUAL (PDF)
-              </span>
-              <FileText size={18} color="#043016" />
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#6b7280", textTransform: "uppercase", marginBottom: 6 }}>
+              PDF User Manual
             </div>
             <h2 style={{ fontSize: 17, fontWeight: 700, color: "#111827", margin: "0 0 6px" }}>
               Operational &amp; Field User Manual
@@ -290,22 +272,8 @@ export default function TrainingResourcesPage() {
           }}
         >
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: "#854d0e",
-                  background: "#fefce8",
-                  border: "1px solid #fde68a",
-                  padding: "3px 8px",
-                  borderRadius: 4,
-                }}
-              >
-                PRESENTATION (.PPTX)
-              </span>
-              <Presentation size={18} color="#92400e" />
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#6b7280", textTransform: "uppercase", marginBottom: 6 }}>
+              PowerPoint Presentation (.pptx)
             </div>
             <h2 style={{ fontSize: 17, fontWeight: 700, color: "#111827", margin: "0 0 6px" }}>
               Executive &amp; Technical Slide Deck
@@ -345,22 +313,8 @@ export default function TrainingResourcesPage() {
           }}
         >
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: "#043016",
-                  background: "#f3f4f6",
-                  border: "1px solid #d1d5db",
-                  padding: "3px 8px",
-                  borderRadius: 4,
-                }}
-              >
-                FACILITATOR GUIDE (.MD)
-              </span>
-              <BookOpen size={18} color="#0b5d2d" />
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#6b7280", textTransform: "uppercase", marginBottom: 6 }}>
+              Facilitator Guide (.md)
             </div>
             <h2 style={{ fontSize: 17, fontWeight: 700, color: "#111827", margin: "0 0 6px" }}>
               Workshop Script &amp; Demo Runbook
@@ -629,9 +583,8 @@ export default function TrainingResourcesPage() {
                 padding: 14,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                <CheckCircle2 size={15} color="#0b5d2d" />
-                <strong style={{ fontSize: 14, color: "#043016" }}>{rp.role}</strong>
+              <div style={{ marginBottom: 4 }}>
+                <strong style={{ fontSize: 14, color: "#111827" }}>{rp.role}</strong>
               </div>
               <div style={{ fontSize: 12, fontWeight: 700, color: "#0b5d2d", marginBottom: 6 }}>
                 {rp.chapters}
