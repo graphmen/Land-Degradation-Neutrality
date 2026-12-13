@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import {
   Download,
@@ -142,24 +142,11 @@ function formatTime(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+const TRAINING_VIDEO_URL = "/training/EMA_Zimbabwe_LDN_Training_Video_1080p.mp4";
+
 export default function TrainingResourcesPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [videoAvailable, setVideoAvailable] = useState<boolean | null>(null);
   const [activeChapter, setActiveChapter] = useState<string>("01");
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/training/video", { method: "HEAD" })
-      .then((res) => {
-        if (active) setVideoAvailable(res.ok);
-      })
-      .catch(() => {
-        if (active) setVideoAvailable(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const jumpToChapter = (ch: ChapterItem) => {
     setActiveChapter(ch.num);
@@ -369,120 +356,100 @@ export default function TrainingResourcesPage() {
               Interactive Operational Training Video (10 Chapters)
             </h2>
           </div>
-          {videoAvailable && (
-            <a
-              href="/api/training/video?download=1"
-              className="gov-btn gov-btn-primary"
-              style={{ textDecoration: "none" }}
-            >
-              <Download size={14} />
-              Download 1080p MP4 (75 MB)
-            </a>
-          )}
+          <a
+            href={TRAINING_VIDEO_URL}
+            download="EMA_Zimbabwe_LDN_Training_Video_1080p.mp4"
+            className="gov-btn gov-btn-primary"
+            style={{ textDecoration: "none" }}
+          >
+            <Download size={14} />
+            Download 1080p MP4 (42.5 MB)
+          </a>
         </div>
 
-        {videoAvailable === true ? (
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.75fr) minmax(260px, 1fr)", gap: 20, alignItems: "start" }}>
-            <div>
-              <video
-                ref={videoRef}
-                controls
-                preload="metadata"
-                style={{
-                  width: "100%",
-                  borderRadius: 6,
-                  border: "1px solid #cbd5e1",
-                  background: "#043016",
-                  display: "block",
-                }}
-                src="/api/training/video"
-              />
-            </div>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.75fr) minmax(260px, 1fr)", gap: 20, alignItems: "start" }}>
+          <div>
+            <video
+              ref={videoRef}
+              controls
+              preload="metadata"
+              style={{
+                width: "100%",
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                background: "#043016",
+                display: "block",
+              }}
+              src={TRAINING_VIDEO_URL}
+            />
+          </div>
 
-            <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 6 }}>
-              <div
-                style={{
-                  padding: "10px 14px",
-                  background: "#f8faf9",
-                  borderBottom: "1px solid #e5e7eb",
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: "#043016",
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                }}
-              >
-                Jump to Chapter
-              </div>
-              {CHAPTERS.map((ch) => {
-                const isSel = activeChapter === ch.num;
-                return (
-                  <button
-                    key={ch.num}
-                    type="button"
-                    onClick={() => jumpToChapter(ch)}
-                    style={{
-                      width: "100%",
-                      textAlign: "left",
-                      padding: "10px 14px",
-                      border: "none",
-                      borderBottom: "1px solid #f1f5f9",
-                      background: isSel ? "#ecfdf3" : "#ffffff",
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 10,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                      <PlayCircle size={15} color={isSel ? "#0b5d2d" : "#6b7280"} style={{ flexShrink: 0 }} />
-                      <span
-                        style={{
-                          fontSize: 13,
-                          fontWeight: isSel ? 700 : 500,
-                          color: isSel ? "#043016" : "#1f2937",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {ch.num}. {ch.title}
-                      </span>
-                    </div>
+          <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 6 }}>
+            <div
+              style={{
+                padding: "10px 14px",
+                background: "#f8faf9",
+                borderBottom: "1px solid #e5e7eb",
+                fontSize: 12,
+                fontWeight: 700,
+                color: "#043016",
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+              }}
+            >
+              Jump to Chapter
+            </div>
+            {CHAPTERS.map((ch) => {
+              const isSel = activeChapter === ch.num;
+              return (
+                <button
+                  key={ch.num}
+                  type="button"
+                  onClick={() => jumpToChapter(ch)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "10px 14px",
+                    border: "none",
+                    borderBottom: "1px solid #f1f5f9",
+                    background: isSel ? "#f3f6f4" : "#ffffff",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <PlayCircle size={15} color={isSel ? "#0b5d2d" : "#6b7280"} style={{ flexShrink: 0 }} />
                     <span
                       style={{
-                        fontFamily: "Consolas, monospace",
-                        fontSize: 11.5,
-                        color: "#0b5d2d",
-                        flexShrink: 0,
+                        fontSize: 13,
+                        fontWeight: isSel ? 700 : 500,
+                        color: isSel ? "#043016" : "#1f2937",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
                       }}
                     >
-                      {formatTime(ch.startSec)}
+                      {ch.num}. {ch.title}
                     </span>
-                  </button>
-                );
-              })}
-            </div>
+                  </div>
+                  <span
+                    style={{
+                      fontFamily: "Consolas, monospace",
+                      fontSize: 11.5,
+                      color: "#0b5d2d",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {formatTime(ch.startSec)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          <div
-            style={{
-              background: "#f8faf9",
-              border: "1px solid #d1d5db",
-              borderRadius: 6,
-              padding: "16px 18px",
-              fontSize: 13.5,
-              color: "#374151",
-              lineHeight: 1.55,
-            }}
-          >
-            <strong style={{ color: "#043016" }}>Offline / Local Training Video Package:</strong>{" "}
-            {videoAvailable === null
-              ? "Checking local training video stream..."
-              : "The 75 MB 1080p MP4 training video is distributed via the EMA headquarters server and USB training kits. Use the downloadable Illustrated PDF Operational Manual (.pdf) and 16-Slide PowerPoint Deck (.pptx) above for full step-by-step coverage."}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* 10-Chapter Curriculum & Direct Workspace Practice Table */}
