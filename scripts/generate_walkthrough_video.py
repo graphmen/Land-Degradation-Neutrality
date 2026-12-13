@@ -475,11 +475,19 @@ class TrainingDirector:
 
     def wait_ready(self, wait_extra: float = 1.2) -> None:
         try:
-            self.page.wait_for_load_state("networkidle", timeout=6000)
+            self.page.wait_for_load_state("networkidle", timeout=10000)
+        except Exception:
+            pass
+        # Wait for any "Loading ... Framework..." spinner to finish rendering
+        try:
+            self.page.wait_for_function(
+                "() => !document.body.innerText.includes('Loading Drylands') && !document.body.innerText.includes('Loading Soil') && !document.body.innerText.includes('Loading LDN')",
+                timeout=15000,
+            )
         except Exception:
             pass
         try:
-            self.page.wait_for_selector("h1, h2, button, .leaflet-container, #mobile-iframe", timeout=6000)
+            self.page.wait_for_selector("h1, h2, .leaflet-container, #mobile-iframe", timeout=8000)
         except Exception:
             pass
         time.sleep(wait_extra)
