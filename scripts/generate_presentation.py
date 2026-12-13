@@ -71,12 +71,13 @@ def make_circular_ema_logo() -> Optional[Path]:
 
     lx = (ss - logo.width) // 2
     ly = (ss - logo.height) // 2
-    logo_layer = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    # Fill inner layer with SOLID PURE WHITE so zero dark-green slivers appear inside the gold ring
+    logo_layer = Image.new("RGBA", (ss, ss), (255, 255, 255, 255))
     logo_layer.paste(logo, (lx, ly), logo)
 
     mask = Image.new("L", (ss, ss), 0)
     mdraw = ImageDraw.Draw(mask)
-    mdraw.ellipse([ring_w + 6, ring_w + 6, ss - 1 - ring_w - 6, ss - 1 - ring_w - 6], fill=255)
+    mdraw.ellipse([ring_w, ring_w, ss - 1 - ring_w, ss - 1 - ring_w], fill=255)
     canvas.paste(logo_layer, (0, 0), mask)
 
     final = canvas.resize((size, size), Image.Resampling.LANCZOS)

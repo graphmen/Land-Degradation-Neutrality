@@ -23,6 +23,7 @@ import {
   HelpCircle,
   Upload,
   Smartphone,
+  BookOpen,
   Menu,
   X,
 } from "lucide-react";
@@ -54,6 +55,7 @@ const EXPLORER_NAV = [
 
 const SYSTEM_NAV = [
   { href: "/mobile-app", label: "Mobile Field App", icon: Smartphone },
+  { href: "/training", label: "Training Resources", icon: BookOpen },
   { href: "/admin", label: "System Administration", icon: Settings },
   { href: "/settings", label: "Access & Settings", icon: SlidersHorizontal },
   { href: "/support", label: "Contact Admin & Help", icon: HelpCircle },
