@@ -367,7 +367,18 @@ OVERLAY_JS = r"""
   const bar = document.createElement('div');
   bar.id = 'ema-step-bar';
   bar.innerHTML = `<span class="step-id" id="ema-step-id">STEP</span><span class="step-text" id="ema-step-text">Training Walkthrough</span>`;
-  document.body.appendChild(bar);
+  // Attach step bar to documentElement (outside body) so body zoom NEVER hides or shifts it!
+  document.documentElement.appendChild(bar);
+
+  window.__emaSnapCursor = (x, y) => {
+    const c = document.getElementById('ema-cursor');
+    if (!c) return;
+    const prev = c.style.transition;
+    c.style.transition = 'none';
+    c.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+    void c.offsetWidth;
+    c.style.transition = prev || 'transform 0.62s cubic-bezier(0.22, 1, 0.36, 1)';
+  };
 
   window.__emaMoveCursor = (x, y) => {
     const c = document.getElementById('ema-cursor');
@@ -385,7 +396,7 @@ OVERLAY_JS = r"""
     }
   };
 
-  window.__emaSpotlightRect = (rect, durationMs = 1500) => {
+  window.__emaSpotlightRect = (rect, durationMs = 1700) => {
     const ring = document.createElement('div');
     const isWide = rect.width > 260 || rect.height > 90;
     ring.className = isWide ? 'ema-spotlight-ring rect-mode' : 'ema-spotlight-ring';
@@ -396,23 +407,46 @@ OVERLAY_JS = r"""
     ring.style.width = `${rect.width + padX * 2}px`;
     ring.style.height = `${rect.height + padY * 2}px`;
     document.body.appendChild(ring);
-    setTimeout(() => { ring.style.opacity = '0'; }, Math.max(250, durationMs - 280));
-    setTimeout(() => ring.remove(), durationMs + 120);
+    setTimeout(() => { ring.style.opacity = '0'; }, Math.max(300, durationMs - 320));
+    setTimeout(() => ring.remove(), durationMs + 140);
   };
 
-  window.__emaZoomTo = (cx, cy, scale = 1.38) => {
+  window.__emaZoomTo = (cx, cy, scale = 1.30) => {
     const el = document.body;
     if (!el) return;
-    el.style.transition = 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1)';
-    el.style.transformOrigin = `${Math.round(cx)}px ${Math.round(cy)}px`;
+    // Account for scroll offset & clamp origin so zoomed frame stays pixel-locked and never clips empty edges
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const clampedX = Math.max(vw * 0.14, Math.min(vw * 0.86, cx));
+    const clampedY = Math.max(vh * 0.14, Math.min(vh * 0.84, cy));
+    const ox = Math.round(clampedX + window.scrollX);
+    const oy = Math.round(clampedY + window.scrollY);
+    el.style.willChange = 'transform';
+    el.style.transition = 'transform 0.72s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transformOrigin = `${ox}px ${oy}px`;
     el.style.transform = `scale(${scale})`;
   };
 
   window.__emaZoomReset = () => {
     const el = document.body;
     if (!el) return;
-    el.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transition = 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1)';
     el.style.transform = 'scale(1)';
+  };
+
+  window.__emaSmoothScroll = (dy, durationMs = 1400) => {
+    return new Promise((resolve) => {
+      const startY = window.scrollY;
+      const startTime = performance.now();
+      const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      function frame(now) {
+        const p = Math.min(1, (now - startTime) / durationMs);
+        window.scrollTo(0, startY + dy * ease(p));
+        if (p < 1) requestAnimationFrame(frame);
+        else resolve(true);
+      }
+      requestAnimationFrame(frame);
+    });
   };
 
   window.__emaSetStep = (stepId, label) => {
@@ -472,14 +506,21 @@ class TrainingDirector:
         except Exception:
             pass
 
-    def click_locator(self, locator, tag: str, wait_after: float = 0.9) -> bool:
+    def snap_cursor_center(self, is_phone: bool = False) -> None:
+        try:
+            cx, cy = (960, 540) if is_phone else (640, 360)
+            self.page.evaluate("([x, y]) => window.__emaSnapCursor && window.__emaSnapCursor(x, y)", [cx, cy])
+        except Exception:
+            pass
+
+    def click_locator(self, locator, tag: str, wait_after: float = 1.15) -> bool:
         try:
             if not locator.is_visible(timeout=3000):
                 print(f"      [MISS] Not visible: {tag}", flush=True)
                 return False
             try:
                 locator.scroll_into_view_if_needed(timeout=2000)
-                time.sleep(0.15)
+                time.sleep(0.18)
             except Exception:
                 pass
             box = locator.bounding_box()
@@ -488,20 +529,25 @@ class TrainingDirector:
                 return False
             cx = box["x"] + box["width"] / 2.0
             cy = box["y"] + box["height"] / 2.0
-            self.move_to(cx, cy, wait_sec=0.55)
-            self.spotlight_rect(box, duration_ms=1900)
+            # 1. Glide cursor smoothly to button
+            self.move_to(cx, cy, wait_sec=0.62)
+            # 2. Circle button + smooth camera zoom-in
+            self.spotlight_rect(box, duration_ms=2200)
             try:
-                self.page.evaluate("([x, y]) => window.__emaZoomTo && window.__emaZoomTo(x, y, 1.32)", [cx, cy])
+                self.page.evaluate("([x, y]) => window.__emaZoomTo && window.__emaZoomTo(x, y, 1.30)", [cx, cy])
             except Exception:
                 pass
-            time.sleep(0.45)
+            time.sleep(0.75)
+            # 3. Fire ripple + real click while zoomed in so trainee sees exact action clearly
             self.ripple_at(cx, cy)
             locator.click(timeout=4000)
             time.sleep(wait_after)
+            # 4. Smoothly zoom back out to full view
             try:
                 self.page.evaluate("() => window.__emaZoomReset && window.__emaZoomReset()")
             except Exception:
                 pass
+            time.sleep(0.55)
             print(f"      [OK] Clicked: {tag}", flush=True)
             return True
         except Exception as exc:
@@ -577,12 +623,22 @@ class TrainingDirector:
                 return False
             cx = box["x"] + box["width"] / 2.0
             cy = box["y"] + box["height"] / 2.0
-            self.move_to(cx, cy, wait_sec=0.6)
-            self.spotlight_rect(box, duration_ms=1400)
-            time.sleep(0.28)
+            self.move_to(cx, cy, wait_sec=0.62)
+            self.spotlight_rect(box, duration_ms=2100)
+            try:
+                self.page.evaluate("([x, y]) => window.__emaZoomTo && window.__emaZoomTo(x, y, 1.28)", [cx, cy])
+            except Exception:
+                pass
+            time.sleep(0.70)
             self.ripple_at(cx, cy)
-            target.click(timeout=4000)
-            time.sleep(0.9)
+            # Trigger click inside iframe DOM directly so parent body CSS zoom never intercepts hit-testing
+            target.evaluate("el => el.click()")
+            time.sleep(1.1)
+            try:
+                self.page.evaluate("() => window.__emaZoomReset && window.__emaZoomReset()")
+            except Exception:
+                pass
+            time.sleep(0.55)
             print(f"      [OK] Phone tapped: {text}", flush=True)
             return True
         except Exception as exc:
@@ -596,22 +652,36 @@ class TrainingDirector:
             )
             if not frame:
                 return
-            self.move_to(380, 540, wait_sec=0.35)
-            step = dy / max(steps, 1)
-            for _ in range(steps):
-                frame.evaluate(f"window.scrollBy(0, {step:.1f})")
-                time.sleep(0.12)
+            self.move_to(380, 540, wait_sec=0.4)
+            frame.evaluate(
+                """(deltaY) => new Promise((resolve) => {
+                    const startY = window.scrollY;
+                    const t0 = performance.now();
+                    const dur = 1350;
+                    const ease = (t) => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+                    function step(now) {
+                        const p = Math.min(1, (now - t0) / dur);
+                        window.scrollTo(0, startY + deltaY * ease(p));
+                        if (p < 1) requestAnimationFrame(step);
+                        else resolve(true);
+                    }
+                    requestAnimationFrame(step);
+                })""",
+                dy,
+            )
+            time.sleep(0.25)
         except Exception:
             pass
 
     def smooth_scroll(self, dy: int, steps: int = 14) -> None:
-        step = dy / max(steps, 1)
-        for _ in range(steps):
-            try:
-                self.page.evaluate(f"window.scrollBy(0, {step:.1f})")
-            except Exception:
-                pass
-            time.sleep(0.11)
+        try:
+            self.page.evaluate(
+                "([deltaY, dur]) => window.__emaSmoothScroll && window.__emaSmoothScroll(deltaY, dur)",
+                [dy, 1450],
+            )
+            time.sleep(0.25)
+        except Exception:
+            pass
 
     def set_phone_callout(self, extra: dict) -> None:
         if not extra or "badge" not in extra:
@@ -669,6 +739,7 @@ def prepare_before_record(beat: Beat, tr: TrainingDirector, web_url: str, mobile
             pass
         tr.wait_ready(wait_extra=1.8 if beat.target in ("/layers", "/ldn", "/soil", "/interventions", "/drylands") else 1.0)
         tr.ensure_overlay(beat.beat_id, beat.caption)
+        tr.snap_cursor_center(is_phone=False)
     elif beat.op == "phone_stage":
         stage_url = f"{PHONE_STAGE_HTML.as_uri()}?url={mobile_url}"
         try:
@@ -677,6 +748,7 @@ def prepare_before_record(beat: Beat, tr: TrainingDirector, web_url: str, mobile
             pass
         time.sleep(2.2)
         tr.ensure_overlay(beat.beat_id, beat.caption)
+        tr.snap_cursor_center(is_phone=True)
         tr.set_phone_callout(beat.extra)
     else:
         tr.ensure_overlay(beat.beat_id, beat.caption)
@@ -692,10 +764,10 @@ def perform_beat_action(beat: Beat, tr: TrainingDirector, audio_dur: float) -> N
     target = beat.target
 
     if op == "goto":
-        # Highlight the page's main heading cleanly right as the beat opens
-        h1 = tr.page.locator("h1").first
+        # Highlight the page's main heading (h1 or h2) cleanly right as the beat opens
+        h1 = tr.page.locator("h1, h2").first
         if not tr.spotlight_locator(h1, f"h1:{target}", hold_sec=1.5):
-            tr.move_to(720, 220, wait_sec=0.8)
+            tr.move_to(640, 200, wait_sec=0.8)
 
     elif op == "sweep_sidebar":
         groups = {
@@ -753,6 +825,12 @@ def perform_beat_action(beat: Beat, tr: TrainingDirector, audio_dur: float) -> N
                     break
             if prov_idx >= 0:
                 prov = selects.nth(prov_idx)
+                pbox = prov.bounding_box()
+                if pbox:
+                    cx = pbox["x"] + pbox["width"] / 2.0
+                    cy = pbox["y"] + pbox["height"] / 2.0
+                    tr.page.evaluate("([x, y]) => window.__emaZoomTo && window.__emaZoomTo(x, y, 1.32)", [cx + 120, cy])
+                    time.sleep(0.6)
                 tr.spotlight_locator(prov, "select:Province", hold_sec=1.0)
                 prov.select_option(label=target)
                 time.sleep(0.8)
@@ -763,6 +841,9 @@ def perform_beat_action(beat: Beat, tr: TrainingDirector, audio_dur: float) -> N
                     if len(dopts) > 1:
                         dist.select_option(index=1)
                         print(f"      [OK] Cascaded {target} -> {dopts[1]}", flush=True)
+                time.sleep(0.7)
+                tr.page.evaluate("() => window.__emaZoomReset && window.__emaZoomReset()")
+                time.sleep(0.5)
         except Exception as exc:
             print(f"      [MISS] Cascade select error: {exc}", flush=True)
 
