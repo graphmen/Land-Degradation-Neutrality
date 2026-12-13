@@ -163,7 +163,7 @@ export default function TrainingResourcesPage() {
       <div className="gov-page-head" style={{ marginBottom: 22 }}>
         <div>
           <div className="gov-eyebrow">SYSTEM &amp; SUPPORT · CAPACITY BUILDING</div>
-          <h1 className="gov-page-title">Training Resources &amp; Operational Documentation</h1>
+          <h1 className="gov-page-title">User Manuals &amp; Operational Documentation</h1>
           <p className="gov-page-sub">
             Official user manual, executive presentation deck, facilitator guide, and 10-chapter
             operational walkthrough for the Zimbabwe LDN National Platform and Android Mobile Field Suite.
