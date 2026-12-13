@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -33,6 +33,45 @@ EMA_LOGO = ROOT_DIR / "public" / "ema-logo.png"
 
 OUT_PPTX_MAIN = ROOT_DIR / "LDN Database Princeples" / "EMA_Zimbabwe_LDN_Platform_Presentation.pptx"
 OUT_PPTX_EXPORTS = ROOT_DIR / "exports" / "EMA_Zimbabwe_LDN_Platform_Presentation.pptx"
+CIRCULAR_LOGO_PATH = ROOT_DIR / "exports" / "ema_logo_circle.png"
+
+
+def make_circular_ema_logo() -> Optional[Path]:
+    """Renders public/ema-logo.png into a crisp anti-aliased circular PNG with transparent corners & gold border."""
+    if not EMA_LOGO.exists():
+        return None
+    CIRCULAR_LOGO_PATH.parent.mkdir(parents=True, exist_ok=True)
+    size = 640
+    # 2x supersampling for razor-sharp anti-aliased circle edge
+    ss = size * 2
+    canvas = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+
+    # Outer gold ring + white circular mat
+    draw.ellipse([0, 0, ss - 1, ss - 1], fill=(201, 162, 39, 255))
+    ring_w = 24
+    draw.ellipse([ring_w, ring_w, ss - 1 - ring_w, ss - 1 - ring_w], fill=(255, 255, 255, 255))
+
+    # Fit EMA logo cleanly inside inner white circle with circular alpha mask
+    inner_pad = ring_w + 36
+    inner_size = ss - inner_pad * 2
+    with Image.open(EMA_LOGO) as src:
+        logo = src.convert("RGBA")
+        logo.thumbnail((inner_size, inner_size), Image.Resampling.LANCZOS)
+
+    lx = (ss - logo.width) // 2
+    ly = (ss - logo.height) // 2
+    logo_layer = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    logo_layer.paste(logo, (lx, ly), logo)
+
+    mask = Image.new("L", (ss, ss), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.ellipse([ring_w + 6, ring_w + 6, ss - 1 - ring_w - 6, ss - 1 - ring_w - 6], fill=255)
+    canvas.paste(logo_layer, (0, 0), mask)
+
+    final = canvas.resize((size, size), Image.Resampling.LANCZOS)
+    final.save(CIRCULAR_LOGO_PATH, "PNG")
+    return CIRCULAR_LOGO_PATH
 
 # Institutional Color Palette
 C_GREEN = RGBColor(0x04, 0x30, 0x16)       # EMA Forest Green
@@ -242,14 +281,9 @@ def build_presentation() -> Presentation:
     add_rect(s1, 0, 0, 4.65, 7.5, C_GREEN)
     add_rect(s1, 4.65, 0, 0.08, 7.5, C_GOLD)
 
-    if EMA_LOGO.exists():
-        # White circular crest container
-        circ = s1.shapes.add_shape(MSO_SHAPE.OVAL, Inches(1.42), Inches(1.15), Inches(1.80), Inches(1.80))
-        circ.fill.solid()
-        circ.fill.fore_color.rgb = C_WHITE
-        circ.line.color.rgb = C_GOLD
-        circ.line.width = Pt(2.5)
-        s1.shapes.add_picture(str(EMA_LOGO), Inches(1.57), Inches(1.30), width=Inches(1.50))
+    circle_logo = make_circular_ema_logo()
+    if circle_logo:
+        s1.shapes.add_picture(str(circle_logo), Inches(1.42), Inches(1.15), width=Inches(1.80), height=Inches(1.80))
 
     add_textbox(s1, 0.45, 3.25, 3.75, 0.35, "REPUBLIC OF ZIMBABWE", FONT_HEAD, 11.5, True, C_GOLD, PP_ALIGN.CENTER)
     add_textbox(s1, 0.45, 3.60, 3.75, 0.85, "Environmental Management\nAgency (EMA)", FONT_HEAD, 19, True, C_WHITE, PP_ALIGN.CENTER)
@@ -649,13 +683,8 @@ def build_presentation() -> Presentation:
     add_rect(s16, 0, 0, 13.333, 0.10, C_GOLD)
     add_rect(s16, 0, 7.40, 13.333, 0.10, C_GOLD)
 
-    if EMA_LOGO.exists():
-        circ = s16.shapes.add_shape(MSO_SHAPE.OVAL, Inches(5.86), Inches(0.65), Inches(1.60), Inches(1.60))
-        circ.fill.solid()
-        circ.fill.fore_color.rgb = C_WHITE
-        circ.line.color.rgb = C_GOLD
-        circ.line.width = Pt(2.5)
-        s16.shapes.add_picture(str(EMA_LOGO), Inches(6.01), Inches(0.80), width=Inches(1.30))
+    if circle_logo:
+        s16.shapes.add_picture(str(circle_logo), Inches(5.86), Inches(0.65), width=Inches(1.60), height=Inches(1.60))
 
     add_textbox(s16, 0.80, 2.48, 11.73, 0.35, "ENVIRONMENTAL MANAGEMENT AGENCY (EMA) — REPUBLIC OF ZIMBABWE", FONT_HEAD, 11.5, True, C_GOLD, PP_ALIGN.CENTER)
     add_textbox(s16, 0.80, 2.88, 11.73, 0.80, "Advancing Land Degradation Neutrality Across Zimbabwe", FONT_HEAD, 30, True, C_WHITE, PP_ALIGN.CENTER)
