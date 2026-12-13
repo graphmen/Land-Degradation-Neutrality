@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zimbabwe LDN National Platform — Video Chapter Title Slides</title>
+  <style>
+    :root {
+      --ema-green-900: #043016;
+      --ema-green-800: #064420;
+      --ema-green-700: #0b5d2d;
+      --ema-gold: #c9a227;
+      --ink-900: #111827;
+      --ink-600: #4b5563;
+      --ink-400: #9ca3af;
+      --surface: #ffffff;
+      --surface-muted: #f8faf9;
+      --border: #e5e7eb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a140e;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink-900);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slide {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 38% 62%;
+      overflow: hidden;
+    }
+
+    /* Left institutional spine */
+    .spine {
+      background: var(--ema-green-900);
+      color: #ffffff;
+      padding: 72px 64px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      border-right: 6px solid var(--ema-gold);
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .brand-logo {
+      width: 78px;
+      height: 78px;
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 50%;
+      padding: 6px;
+      border: 2px solid var(--ema-gold);
+      flex-shrink: 0;
+    }
+
+    .brand-text .org {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #d1fae5;
+      margin-bottom: 4px;
+    }
+
+    .brand-text .agency {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #ffffff;
+    }
+
+    .chapter-badge-block {
+      margin-top: auto;
+      margin-bottom: auto;
+      padding: 40px 0;
+    }
+
+    .chapter-kicker {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--ema-gold);
+      margin-bottom: 14px;
+    }
+
+    .chapter-number {
+      font-size: 112px;
+      font-weight: 800;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      color: #ffffff;
+    }
+
+    .chapter-duration {
+      margin-top: 24px;
+      display: inline-block;
+      padding: 8px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 4px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #e5f5ec;
+    }
+
+    .spine-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      padding-top: 24px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #c5e3d1;
+    }
+
+    .spine-footer strong {
+      display: block;
+      color: #ffffff;
+      font-size: 15px;
+      margin-bottom: 2px;
+    }
+
+    /* Right editorial panel */
+    .content {
+      padding: 72px 88px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--surface);
+    }
+
+    .top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-600);
+    }
+
+    .top-meta .pill {
+      color: var(--ema-green-800);
+      background: #ecfdf3;
+      border: 1px solid #bbf7d0;
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+    }
+
+    .main-copy {
+      margin: auto 0;
+    }
+
+    .section-tag {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ema-green-700);
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 54px;
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      color: var(--ink-900);
+      margin-bottom: 24px;
+    }
+
+    .subtitle {
+      font-size: 22px;
+      line-height: 1.5;
+      color: var(--ink-600);
+      max-width: 780px;
+      margin-bottom: 40px;
+    }
+
+    .highlights {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px 28px;
+      border-top: 1px solid var(--border);
+      padding-top: 28px;
+    }
+
+    .highlight-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 17px;
+      line-height: 1.45;
+      color: var(--ink-900);
+    }
+
+    .highlight-bar {
+      width: 4px;
+      min-height: 22px;
+      background: var(--ema-gold);
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .bottom-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      font-size: 14px;
+      color: var(--ink-600);
+    }
+
+    .route-chip {
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ema-green-800);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 4px;
+    }
+
+    /* Interactive presenter HUD (hidden in ?capture=1 mode) */
+    .hud {
+      position: fixed;
+      right: 24px;
+      bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(17, 24, 39, 0.85);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      z-index: 50;
+    }
+
+    .hud button {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .hud button:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    body.capture-mode .hud {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <section class="slide" id="slide-root">
+      <aside class="spine">
+        <div class="brand-lockup">
+          <img class="brand-logo" src="../public/ema-logo.png" alt="EMA Crest" />
+          <div class="brand-text">
+            <div class="org">Republic of Zimbabwe</div>
+            <div class="agency">Environmental Management Agency (EMA)</div>
+          </div>
+        </div>
+
+        <div class="chapter-badge-block">
+          <div class="chapter-kicker" id="kicker">CHAPTER 01 OF 10</div>
+          <div class="chapter-number" id="number">01</div>
+          <div class="chapter-duration" id="duration">00:00 — 02:30</div>
+        </div>
+
+        <div class="spine-footer">
+          <strong>UNCCD PRAIS 4 National LDN Platform</strong>
+          SDG 15.3.1 Monitoring, Field Verification &amp; National Reporting
+        </div>
+      </aside>
+
+      <main class="content">
+        <div class="top-meta">
+          <span>System Walkthrough &amp; Operational Training</span>
+          <span class="pill" id="pillar">PLATFORM OVERVIEW</span>
+        </div>
+
+        <div class="main-copy">
+          <div class="section-tag" id="section-tag">National Architecture</div>
+          <h1 id="title">System Architecture &amp; National Overview</h1>
+          <p class="subtitle" id="subtitle">
+            End-to-end overview of Zimbabwe's Land Degradation Neutrality (LDN) reporting pipeline connecting offline district field collection to national UNCCD PRAIS 4 submission.
+          </p>
+          <div class="highlights" id="highlights"></div>
+        </div>
+
+        <div class="bottom-bar">
+          <span id="audience">Audience: EMA Leadership, Focal Points &amp; Provincial Officers</span>
+          <span class="route-chip" id="route">/national-overview</span>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <div class="hud">
+    <button onclick="prevSlide()">Prev</button>
+    <span id="hud-counter">1 / 12</span>
+    <button onclick="nextSlide()">Next</button>
+    <span style="opacity:0.75; margin-left:6px;">Arrow keys to navigate</span>
+  </div>
+
+  <script>
+    const SLIDES = [
+      {
+        kicker: "OFFICIAL WALKTHROUGH",
+        number: "LDN",
+        duration: "30-Minute Complete System Guide",
+        pillar: "ZIMBABWE UNCCD PRAIS 4",
+        sectionTag: "Environmental Management Agency",
+        title: "Zimbabwe Land Degradation Neutrality National Platform",
+        subtitle: "Complete operational walkthrough of the National LDN Web Platform, Spatial Layers Explorer, Offline Android Mobile Field Suite, Verification Workflow, and Governance Controls.",
+        highlights: [
+          "SDG 15.3.1 Indicators: Land Cover, Productivity & Soil Organic Carbon",
+          "Offline-First Android Field Suite (SO1–SO5) with GPS & Polygon Walk",
+          "Provincial & National Verification Queues with Full Audit Trail",
+          "Direct UNCCD PRAIS 4 Reporting Desk & GeoJSON/CSV Exports"
+        ],
+        audience: "Prepared for EMA Zimbabwe, UNCCD Focal Points & Technical Partners",
+        route: "Web Platform + Android Mobile Suite"
+      },
+      {
+        kicker: "CHAPTER 01 OF 10",
+        number: "01",
+        duration: "00:00 — 02:30",
+        pillar: "NATIONAL EXECUTIVE VIEW",
+        sectionTag: "Reporting Desk & Architecture",
+        title: "System Overview & National LDN Scorecard",
+        subtitle: "Navigating the three institutional workspace pillars — Reporting, Field Datasets, and System & Support — and reading Zimbabwe's live national LDN indicators.",
+        highlights: [
+          "Three-pillar institutional navigation structure",
+          "Live national KPIs across 10 provinces & 63 districts",
+          "Degraded, Stable, and Improving land balance",
+          "Mobile-responsive executive dashboard layout"
+        ],
+        audience: "Audience: EMA Executive Management & Policy Makers",
+        route: "/national-overview"
+      },
+      {
+        kicker: "CHAPTER 02 OF 10",
+        number: "02",
+        duration: "02:30 — 05:00",
+        pillar: "DATA INGESTION & METADATA",
+        sectionTag: "Institutional Data Submission",
+        title: "Submit Data, Metadata & Supporting Reports",
+        subtitle: "How provincial officers and partner agencies register formal datasets with ISO/UNCCD metadata, cascading province-district selectors, and supporting PDF/Word reports.",
+        highlights: [
+          "Submit individual LDN field records directly via web",
+          "Register datasets with structured UNCCD metadata",
+          "Attach supporting PDF, Word, Excel & GeoJSON reports",
+          "Automatic province-to-district cascading validation"
+        ],
+        audience: "Audience: Provincial Environmental Officers & Partner Agencies",
+        route: "/submit-data"
+      },
+      {
+        kicker: "CHAPTER 03 OF 10",
+        number: "03",
+        duration: "05:00 — 08:30",
+        pillar: "NATIONAL GIS EXPLORER",
+        sectionTag: "Spatial Intelligence",
+        title: "National Spatial Layers & Mapping Hub",
+        subtitle: "Interactive multi-layer spatial explorer unifying LDN assessments, 596 soil cores, restoration sites, drylands, illegal mining pressures, and live mobile polygons.",
+        highlights: [
+          "Multi-layer toggling across all 6 national spatial datasets",
+          "Live mobile-walked GPS polygons rendered in real time",
+          "Zoom-to-Layer Zimbabwe framing & basemap switching",
+          "Attribute inspection popups & district filtering"
+        ],
+        audience: "Audience: GIS Specialists & Remote Sensing Analysts",
+        route: "/layers"
+      },
+      {
+        kicker: "CHAPTER 04 OF 10",
+        number: "04",
+        duration: "08:30 — 12:30",
+        pillar: "FIELD DATASETS SUITE",
+        sectionTag: "Baseline & Thematic Monitoring",
+        title: "Core Field Datasets: LDN, Soil, Interventions & Drylands",
+        subtitle: "Deep dive into the six thematic monitoring workspaces: LDN Framework, Soil Core Lab Monitoring, Reclamation Interventions, Drylands Vulnerability, Photo Gallery, and Data Explorer.",
+        highlights: [
+          "LDN Framework & 596 georeferenced Soil Quality Cores",
+          "Interventions & Reclamation Hub with Zoom-to-Layer",
+          "Drylands Vulnerability & 169-photo Field Evidence Gallery",
+          "Paginated National Data Explorer with sticky controls"
+        ],
+        audience: "Audience: Soil Scientists, Ecologists & Field Teams",
+        route: "/ldn  |  /soil  |  /interventions  |  /drylands  |  /gallery  |  /database"
+      },
+      {
+        kicker: "CHAPTER 05 OF 10",
+        number: "05",
+        duration: "12:30 — 17:30",
+        pillar: "OFFLINE ANDROID FIELD SUITE",
+        sectionTag: "Mobile Data Collection (SO1–SO5)",
+        title: "EMA LDN Mobile Field App & Offline Sync",
+        subtitle: "How district officers capture georeferenced SO1–SO5 observations offline in zero-connectivity rural wards, trace restoration polygons on foot, and sync to the national platform.",
+        highlights: [
+          "5 UNCCD SO1–SO5 field modules in high-contrast daylight UI",
+          "Point GPS & Live Polygon Walk with geodesic area (ha)",
+          "Soil lab chain-of-custody Bag Tag & EMA Lab numbering",
+          "Encrypted local offline queue & one-tap sync to web"
+        ],
+        audience: "Audience: District Environmental Officers & Field Enumerators",
+        route: "/mobile-app  +  Android APK"
+      },
+      {
+        kicker: "CHAPTER 06 OF 10",
+        number: "06",
+        duration: "17:30 — 20:30",
+        pillar: "QUALITY ASSURANCE & AUDIT",
+        sectionTag: "Evidence & Verification",
+        title: "Evidence Registry & Provincial Verification Queues",
+        subtitle: "Tracing incoming mobile and web submissions from raw draft through provincial technical verification to national approval — with full reviewer accountability.",
+        highlights: [
+          "Unified Evidence Registry combining web & mobile records",
+          "Role-gated Approve, Request Revision, or Reject actions",
+          "Geometry preview for submitted points & walked polygons",
+          "Immutable audit trail for UNCCD compliance review"
+        ],
+        audience: "Audience: Provincial QA Reviewers & National Verifiers",
+        route: "/evidence/registry  |  /verification"
+      },
+      {
+        kicker: "CHAPTER 07 OF 10",
+        number: "07",
+        duration: "20:30 — 23:30",
+        pillar: "ANALYTICS & UNCCD REPORTING",
+        sectionTag: "PRAIS 4 Compliance",
+        title: "Provincial Analytics & UNCCD PRAIS 4 Reporting Desk",
+        subtitle: "Translating verified field data into provincial comparative charts, SDG 15.3.1 summaries, and export-ready UNCCD PRAIS 4 reporting tables.",
+        highlights: [
+          "Provincial & district degradation trend breakdowns",
+          "SDG 15.3.1 baseline vs. reporting period comparisons",
+          "PRAIS 4 structured export packages (CSV / JSON / GeoJSON)",
+          "Supporting technical dossier linkage per reporting cycle"
+        ],
+        audience: "Audience: UNCCD National Focal Point & Reporting Analysts",
+        route: "/analytics  |  /reporting-desk"
+      },
+      {
+        kicker: "CHAPTER 08 OF 10",
+        number: "08",
+        duration: "23:30 — 26:00",
+        pillar: "SECURITY & GOVERNANCE",
+        sectionTag: "Access Control & Settings",
+        title: "Authentication, Role-Based Access & System Admin",
+        subtitle: "Managing institutional EMA accounts with scrypt password hashing, HttpOnly signed sessions, four governance roles, and live system access logs.",
+        highlights: [
+          "4 EMA roles: Admin, Reporting, GIS Specialist & District Officer",
+          "4-tab Settings workspace: Account, Profile, Security & Notifications",
+          "System Admin user provisioning & role management",
+          "Real-time authentication and governance access log"
+        ],
+        audience: "Audience: EMA IT Administrators & Security Officers",
+        route: "/settings  |  /admin"
+      },
+      {
+        kicker: "CHAPTER 09 OF 10",
+        number: "09",
+        duration: "26:00 — 28:00",
+        pillar: "STAKEHOLDER SUPPORT",
+        sectionTag: "Helpdesk & Feedback Loop",
+        title: "Contact Administrator, Helpdesk & Field Support",
+        subtitle: "How district officers and public stakeholders submit technical support tickets, request dataset corrections, and track administrator responses.",
+        highlights: [
+          "Dedicated Contact Administrator form with category & priority",
+          "Instant ticket reference generation & status tracking",
+          "Built-in Admin Inbox for EMA support staff",
+          "Quick-reference FAQ and operational guidance"
+        ],
+        audience: "Audience: All Platform Users & EMA Helpdesk Staff",
+        route: "/support"
+      },
+      {
+        kicker: "CHAPTER 10 OF 10",
+        number: "10",
+        duration: "28:00 — 30:00",
+        pillar: "DEPLOYMENT & NEXT STEPS",
+        sectionTag: "Operational Rollout",
+        title: "Android APK Distribution & National Rollout Summary",
+        subtitle: "Distributing the signed EMA Zimbabwe LDN Android APK directly from the portal and recapping the complete field-to-UNCCD operational lifecycle.",
+        highlights: [
+          "Direct 32 MB Android APK download from /mobile-app",
+          "Step-by-step field officer installation & onboarding checklist",
+          "End-to-end summary: Capture -> Verify -> Map -> Report",
+          "Contact details for EMA Zimbabwe National LDN Desk"
+        ],
+        audience: "Audience: All EMA Stakeholders & Implementation Partners",
+        route: "/mobile-app"
+      },
+      {
+        kicker: "END OF WALKTHROUGH",
+        number: "EMA",
+        duration: "Zimbabwe LDN National Platform",
+        pillar: "UNCCD PRAIS 4 READY",
+        sectionTag: "Thank You",
+        title: "Advancing Land Degradation Neutrality Across Zimbabwe",
+        subtitle: "For system access, district officer onboarding, Android APK deployment, or dataset registration support, contact the EMA National LDN Reporting Desk.",
+        highlights: [
+          "Web Portal: National LDN & UNCCD PRAIS 4 Reporting Platform",
+          "Mobile Suite: EMA Zimbabwe LDN Field App (Android APK)",
+          "Helpdesk: Built-in Support & Contact Administrator Portal",
+          "Environmental Management Agency (EMA) — Republic of Zimbabwe"
+        ],
+        audience: "Environmental Management Agency (EMA) Zimbabwe",
+        route: "End of Presentation"
+      }
+    ];
+
+    let currentIndex = 0;
+
+    function renderSlide(idx) {
+      currentIndex = Math.max(0, Math.min(SLIDES.length - 1, idx));
+      const s = SLIDES[currentIndex];
+      document.getElementById("kicker").textContent = s.kicker;
+      document.getElementById("number").textContent = s.number;
+      document.getElementById("duration").textContent = s.duration;
+      document.getElementById("pillar").textContent = s.pillar;
+      document.getElementById("section-tag").textContent = s.sectionTag;
+      document.getElementById("title").textContent = s.title;
+      document.getElementById("subtitle").textContent = s.subtitle;
+      document.getElementById("audience").textContent = s.audience;
+      document.getElementById("route").textContent = s.route;
+      document.getElementById("hud-counter").textContent = `${currentIndex + 1} / ${SLIDES.length}`;
+
+      const hl = document.getElementById("highlights");
+      hl.innerHTML = s.highlights.map(item => `
+        <div class="highlight-item">
+          <span class="highlight-bar"></span>
+          <span>${item}</span>
+        </div>
+      `).join("");
+    }
+
+    function nextSlide() { renderSlide(currentIndex + 1); }
+    function prevSlide() { renderSlide(currentIndex - 1); }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") nextSlide();
+      if (e.key === "ArrowLeft" || e.key === "PageUp") prevSlide();
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("capture") === "1") {
+      document.body.classList.add("capture-mode");
+    }
+    const requestedSlide = parseInt(params.get("slide") || "0", 10);
+    renderSlide(Number.isNaN(requestedSlide) ? 0 : requestedSlide);
+  </script>
+</body>
+</html>
