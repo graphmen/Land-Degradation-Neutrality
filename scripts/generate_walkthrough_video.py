@@ -55,6 +55,11 @@ DEFAULT_OUTPUT = ROOT_DIR / "exports" / "EMA_LDN_Synced_Master_1080p.mp4"
 
 WIDTH = 1920
 HEIGHT = 1080
+# Web logical viewport at 1280x720 with device_scale_factor=1.5 -> exact 1920x1080 physical pixels
+# Makes every web button, tab, sidebar label, and table 1.5x LARGER and effortlessly readable!
+WEB_VIEWPORT_W = 1280
+WEB_VIEWPORT_H = 720
+WEB_SCALE = 1.5
 
 
 # ---------------------------------------------------------------------------
@@ -300,10 +305,14 @@ OVERLAY_JS = r"""
       position: fixed;
       pointer-events: none;
       z-index: 2147483645;
-      border: 3.5px solid #c9a227;
-      border-radius: 8px;
-      box-shadow: 0 0 0 7px rgba(201, 162, 39, 0.28), 0 0 22px rgba(4, 48, 22, 0.3);
+      border: 4px solid #C81E1E;
+      border-radius: 999px;
+      background: rgba(201, 162, 39, 0.14);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.92), 0 0 0 9px rgba(200, 30, 30, 0.24);
       transition: opacity 0.28s ease;
+    }
+    .ema-spotlight-ring.rect-mode {
+      border-radius: 12px;
     }
     #ema-step-bar {
       position: fixed;
@@ -378,14 +387,32 @@ OVERLAY_JS = r"""
 
   window.__emaSpotlightRect = (rect, durationMs = 1500) => {
     const ring = document.createElement('div');
-    ring.className = 'ema-spotlight-ring';
-    ring.style.left = `${Math.max(0, rect.x - 6)}px`;
-    ring.style.top = `${Math.max(0, rect.y - 6)}px`;
-    ring.style.width = `${rect.width + 12}px`;
-    ring.style.height = `${rect.height + 12}px`;
+    const isWide = rect.width > 260 || rect.height > 90;
+    ring.className = isWide ? 'ema-spotlight-ring rect-mode' : 'ema-spotlight-ring';
+    const padX = isWide ? 8 : 14;
+    const padY = isWide ? 6 : 10;
+    ring.style.left = `${Math.max(0, rect.x - padX)}px`;
+    ring.style.top = `${Math.max(0, rect.y - padY)}px`;
+    ring.style.width = `${rect.width + padX * 2}px`;
+    ring.style.height = `${rect.height + padY * 2}px`;
     document.body.appendChild(ring);
     setTimeout(() => { ring.style.opacity = '0'; }, Math.max(250, durationMs - 280));
     setTimeout(() => ring.remove(), durationMs + 120);
+  };
+
+  window.__emaZoomTo = (cx, cy, scale = 1.38) => {
+    const el = document.body;
+    if (!el) return;
+    el.style.transition = 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transformOrigin = `${Math.round(cx)}px ${Math.round(cy)}px`;
+    el.style.transform = `scale(${scale})`;
+  };
+
+  window.__emaZoomReset = () => {
+    const el = document.body;
+    if (!el) return;
+    el.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transform = 'scale(1)';
   };
 
   window.__emaSetStep = (stepId, label) => {
@@ -461,12 +488,20 @@ class TrainingDirector:
                 return False
             cx = box["x"] + box["width"] / 2.0
             cy = box["y"] + box["height"] / 2.0
-            self.move_to(cx, cy, wait_sec=0.6)
-            self.spotlight_rect(box, duration_ms=1500)
-            time.sleep(0.3)
+            self.move_to(cx, cy, wait_sec=0.55)
+            self.spotlight_rect(box, duration_ms=1900)
+            try:
+                self.page.evaluate("([x, y]) => window.__emaZoomTo && window.__emaZoomTo(x, y, 1.32)", [cx, cy])
+            except Exception:
+                pass
+            time.sleep(0.45)
             self.ripple_at(cx, cy)
             locator.click(timeout=4000)
             time.sleep(wait_after)
+            try:
+                self.page.evaluate("() => window.__emaZoomReset && window.__emaZoomReset()")
+            except Exception:
+                pass
             print(f"      [OK] Clicked: {tag}", flush=True)
             return True
         except Exception as exc:
@@ -831,10 +866,20 @@ def main() -> None:
 
         print("[3/4] Recording cue-locked 1080p beats...", flush=True)
         browser = pw.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1)
+        context = browser.new_context(
+            viewport={"width": WEB_VIEWPORT_W, "height": WEB_VIEWPORT_H},
+            device_scale_factor=WEB_SCALE,
+        )
         page = context.new_page()
         ensure_signed_in(page, args.web_url)
-        tr = TrainingDirector(page)
+        tr_web = TrainingDirector(page)
+
+        phone_context = browser.new_context(
+            viewport={"width": WIDTH, "height": HEIGHT},
+            device_scale_factor=1,
+        )
+        phone_page = phone_context.new_page()
+        tr_phone = TrainingDirector(phone_page)
 
         for ch in selected:
             print(f"\n  === Chapter {ch.index:02d}: {ch.title_announcement} ===", flush=True)
@@ -850,6 +895,9 @@ def main() -> None:
                 safe_id = beat.beat_id.replace(".", "_")
                 beat_mp3 = audio_dir / f"beat_{safe_id}.mp3"
                 beat_mp4 = clips_dir / f"beat_{safe_id}.mp4"
+                is_phone = beat.op.startswith("phone_")
+                cur_page = phone_page if is_phone else page
+                tr = tr_phone if is_phone else tr_web
 
                 if args.resume and beat_mp4.exists():
                     # Keep browser state aligned if later beats in same chapter still need recording
@@ -863,7 +911,7 @@ def main() -> None:
                 print(f"    Beat {beat.beat_id} ({a_dur:.1f}s): {beat.caption}", flush=True)
 
                 prepare_before_record(beat, tr, args.web_url, args.mobile_url)
-                rec = CDPScreenRecorder(page, frames_root / f"beat_{safe_id}")
+                rec = CDPScreenRecorder(cur_page, frames_root / f"beat_{safe_id}")
                 rec.start()
                 perform_beat_action(beat, tr, a_dur)
                 c_dur = rec.stop_and_encode(beat_mp3, beat_mp4, pad_seconds=0.35)
@@ -871,6 +919,7 @@ def main() -> None:
                 print(f"      -> Encoded ({c_dur:.1f}s)", flush=True)
 
         context.close()
+        phone_context.close()
         browser.close()
 
         print("\n[4/4] Generating Outro & stitching final synced 1080p master...", flush=True)
