@@ -324,59 +324,6 @@ export default function TrainingResourcesPage() {
             </a>
           </div>
         </div>
-
-        {/* Card 4: Account Registration & Management Manual (PDF) */}
-        <div
-          style={{
-            background: "#ffffff",
-            borderWidth: 1,
-            borderStyle: "solid",
-            borderColor: "#d1d5db",
-            borderRadius: 6,
-            padding: 20,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            gap: 14,
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#6b7280", textTransform: "uppercase", marginBottom: 6 }}>
-              Governance &amp; Security Manual (PDF)
-            </div>
-            <h2 style={{ fontSize: 17, fontWeight: 700, color: "#111827", margin: "0 0 6px" }}>
-              Account Registration &amp; Management Guide
-            </h2>
-            <p style={{ fontSize: 13.5, color: "#4b5563", lineHeight: 1.5, margin: 0 }}>
-              Concise operational handbook covering officer self-registration (Web &amp; Mobile), ICT Administrator
-              approval workflows, 5-role permissions, password resets, and authenticated mobile data sync.
-            </p>
-          </div>
-          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12, color: "#6b7280" }}>PDF · Web &amp; Mobile Accounts</span>
-            <div style={{ display: "flex", gap: 8 }}>
-              <a
-                href="/training/EMA_Zimbabwe_LDN_Account_Management_Manual.pdf"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="gov-btn"
-                style={{ textDecoration: "none" }}
-              >
-                <ExternalLink size={14} />
-                View PDF
-              </a>
-              <a
-                href="/training/EMA_Zimbabwe_LDN_Account_Management_Manual.pdf"
-                download="EMA_Zimbabwe_LDN_Account_Management_Manual.pdf"
-                className="gov-btn gov-btn-primary"
-                style={{ textDecoration: "none" }}
-              >
-                <Download size={14} />
-                Download
-              </a>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* 1080p Operational Training Video Section */}

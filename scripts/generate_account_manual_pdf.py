@@ -394,9 +394,7 @@ def main():
         )
         browser.close()
 
-    shutil.copy2(OUT_PRIMARY, OUT_PUBLIC)
-    size_kb = OUT_PUBLIC.stat().st_size / 1024
-    print(f"Generated Account Management Manual PDF: {OUT_PUBLIC} ({size_kb:.1f} KB)")
+    print(f"Generated internal Account Management Manual PDF: {OUT_PRIMARY} ({OUT_PRIMARY.stat().st_size / 1024:.1f} KB)")
 
 
 if __name__ == "__main__":

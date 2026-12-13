@@ -414,33 +414,23 @@ export default function AccessAndSettingsPage() {
             EMA officer registration, role-based access control, administrator approvals, mobile sync credentials, and security audit trail.
           </p>
         </div>
-        <div className="gov-page-actions">
-          <a
-            href="/training/EMA_Zimbabwe_LDN_Account_Management_Manual.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="gov-btn"
-          >
-            Account Manual (PDF)
-          </a>
-          {user && (
-            <>
-              <span className="gov-badge gov-badge-green">
-                {user.email}
-              </span>
-              <button
-                type="button"
-                className="gov-btn"
-                onClick={async () => {
-                  await logout();
-                  flash("ok", "Signed out. Platform reverted to Public / Donor read-only access.");
-                }}
-              >
-                Sign Out
-              </button>
-            </>
-          )}
-        </div>
+        {user && (
+          <div className="gov-page-actions">
+            <span className="gov-badge gov-badge-green">
+              {user.email}
+            </span>
+            <button
+              type="button"
+              className="gov-btn"
+              onClick={async () => {
+                await logout();
+                flash("ok", "Signed out. Platform reverted to Public / Donor read-only access.");
+              }}
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Underlined Navigation Tabs */}
