@@ -207,12 +207,11 @@ export default function TrainingResourcesPage() {
           marginBottom: 24,
         }}
       >
-        {/* Card 1: Word Operational Manual */}
+        {/* Card 1: Operational User Manual (PDF) */}
         <div
           style={{
             background: "#ffffff",
             border: "1px solid #d1d5db",
-            borderTop: "4px solid #043016",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -235,7 +234,7 @@ export default function TrainingResourcesPage() {
                   borderRadius: 4,
                 }}
               >
-                WORD MANUAL (.DOCX)
+                USER MANUAL (PDF)
               </span>
               <FileText size={18} color="#043016" />
             </div>
@@ -243,21 +242,33 @@ export default function TrainingResourcesPage() {
               Operational &amp; Field User Manual
             </h2>
             <p style={{ fontSize: 13.5, color: "#4b5563", lineHeight: 1.5, margin: 0 }}>
-              Print-ready institutional handbook covering all 10 chapters and 74 illustrated procedures
+              Print-ready PDF institutional handbook covering all 10 chapters and 74 illustrated procedures
               with 2× Retina close-up screenshots and numbered callout circles.
             </p>
           </div>
-          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <span style={{ fontSize: 12, color: "#6b7280" }}>22.5 MB · 10 Chapters · 74 Steps</span>
-            <a
-              href="/training/EMA_Zimbabwe_LDN_Operational_Training_Manual.docx"
-              download="EMA_Zimbabwe_LDN_Operational_Training_Manual.docx"
-              className="gov-btn gov-btn-primary"
-              style={{ textDecoration: "none" }}
-            >
-              <Download size={14} />
-              Download Manual
-            </a>
+          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: "#6b7280" }}>PDF · 10 Chapters · 74 Steps</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <a
+                href="/training/EMA_Zimbabwe_LDN_Operational_Training_Manual.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gov-btn"
+                style={{ textDecoration: "none" }}
+              >
+                <ExternalLink size={14} />
+                View PDF
+              </a>
+              <a
+                href="/training/EMA_Zimbabwe_LDN_Operational_Training_Manual.pdf"
+                download="EMA_Zimbabwe_LDN_Operational_Training_Manual.pdf"
+                className="gov-btn gov-btn-primary"
+                style={{ textDecoration: "none" }}
+              >
+                <Download size={14} />
+                Download
+              </a>
+            </div>
           </div>
         </div>
 
@@ -266,7 +277,6 @@ export default function TrainingResourcesPage() {
           style={{
             background: "#ffffff",
             border: "1px solid #d1d5db",
-            borderTop: "4px solid #c9a227",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -320,7 +330,6 @@ export default function TrainingResourcesPage() {
           style={{
             background: "#ffffff",
             border: "1px solid #d1d5db",
-            borderTop: "4px solid #0b5d2d",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -501,7 +510,6 @@ export default function TrainingResourcesPage() {
             style={{
               background: "#f8faf9",
               border: "1px solid #d1d5db",
-              borderLeft: "4px solid #043016",
               borderRadius: 6,
               padding: "16px 18px",
               fontSize: 13.5,
@@ -512,7 +520,7 @@ export default function TrainingResourcesPage() {
             <strong style={{ color: "#043016" }}>Offline / Local Training Video Package:</strong>{" "}
             {videoAvailable === null
               ? "Checking local training video stream..."
-              : "The 75 MB 1080p MP4 training video is distributed via the EMA headquarters server and USB training kits. Use the downloadable Illustrated Word Operational Manual (.docx) and 16-Slide PowerPoint Deck (.pptx) above for full step-by-step coverage."}
+              : "The 75 MB 1080p MP4 training video is distributed via the EMA headquarters server and USB training kits. Use the downloadable Illustrated PDF Operational Manual (.pdf) and 16-Slide PowerPoint Deck (.pptx) above for full step-by-step coverage."}
           </div>
         )}
       </div>
@@ -608,8 +616,7 @@ export default function TrainingResourcesPage() {
               key={rp.role}
               style={{
                 background: "#f8faf9",
-                border: "1px solid #e5e7eb",
-                borderLeft: "3px solid #c9a227",
+                border: "1px solid #d1d5db",
                 borderRadius: 6,
                 padding: 14,
               }}
