@@ -52,12 +52,22 @@ def make_circular_ema_logo() -> Optional[Path]:
     ring_w = 24
     draw.ellipse([ring_w, ring_w, ss - 1 - ring_w, ss - 1 - ring_w], fill=(255, 255, 255, 255))
 
-    # Fit EMA logo cleanly inside inner white circle with circular alpha mask
-    inner_pad = ring_w + 36
+    # Fit EMA logo cleanly inside inner white circle (trim whitespace & upscale smoothly)
+    inner_pad = ring_w + 56
     inner_size = ss - inner_pad * 2
     with Image.open(EMA_LOGO) as src:
         logo = src.convert("RGBA")
-        logo.thumbnail((inner_size, inner_size), Image.Resampling.LANCZOS)
+        # Trim outer near-white border so the circular EMA seal fills the badge generously
+        bg = Image.new("RGBA", logo.size, (255, 255, 255, 255))
+        from PIL import ImageChops
+        diff = ImageChops.difference(logo.convert("RGB"), bg.convert("RGB"))
+        bbox = diff.getbbox()
+        if bbox:
+            logo = logo.crop(bbox)
+        scale = min(inner_size / logo.width, inner_size / logo.height)
+        new_w = max(1, int(round(logo.width * scale)))
+        new_h = max(1, int(round(logo.height * scale)))
+        logo = logo.resize((new_w, new_h), Image.Resampling.LANCZOS)
 
     lx = (ss - logo.width) // 2
     ly = (ss - logo.height) // 2
