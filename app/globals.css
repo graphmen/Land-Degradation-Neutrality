@@ -643,30 +643,55 @@ html, body {
 }
 
 .site-badge {
-  padding: 2px 6px;
-  border-radius: 12px;
-  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #374151;
 }
 
-/* Status Badge Themes */
+.site-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #6b7280;
+}
+
+/* Status Indicator Themes (Clean Dot + Text, Zero Pastel Pills) */
 .site-badge.active-status {
-  background: #eafbf1;
-  color: #15803d;
-  border: 1px solid #bbf7d0;
+  background: transparent;
+  color: #064e27;
+  border: none;
+}
+.site-badge.active-status::before {
+  background: #15803d;
 }
 
 .site-badge.warning-status {
-  background: #fffbeb;
-  color: #b45309;
-  border: 1px solid #fef3c7;
+  background: transparent;
+  color: #78350f;
+  border: none;
+}
+.site-badge.warning-status::before {
+  background: #b45309;
 }
 
 .site-badge.danger-status {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fee2e2;
+  background: transparent;
+  color: #991b1b;
+  border: none;
+}
+.site-badge.danger-status::before {
+  background: #b91c1c;
 }
 
 .list-pagination {
