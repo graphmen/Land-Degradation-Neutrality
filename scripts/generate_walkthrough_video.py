@@ -1,381 +1,74 @@
 #!/usr/bin/env python3
 """
 Zimbabwe EMA Land Degradation Neutrality (LDN) National Platform
-Automated Narrated Walkthrough Video Generator
+Studio-Grade 1080p Training Video Generator
 
-Produces a broadcast-ready MP4 walkthrough video combining:
-  1. EMA-branded HTML Chapter Title Slides (scripts/video_title_slides.html)
-  2. Live Playwright browser recordings of the Web Platform (localhost:3001)
-     and Mobile Field Suite (localhost:5173)
-  3. Neural voiceover narration synthesized via edge-tts
-  4. Normalized H.264 + AAC stitching via ffmpeg
+Key Features:
+  - True 1920x1080 Full HD capture via Chromium CDP Page.startScreencast (JPEG q=96)
+    encoded directly to H.264 High Profile (crf 15) — crystal-clear UI text & maps.
+  - Natural human-sounding Multilingual HD voice (en-US-AndrewMultilingualNeural).
+  - Visible animated training cursor + golden/emerald click ripple highlights +
+    target button spotlight outline + bottom-left step caption bar.
+  - Realistic Android Smartphone Studio Frame for Chapter 5 (scripts/mobile_phone_stage.html)
+    with live tap ripples directly on the phone screen and dynamic right-hand callouts.
+  - Granular sub-step synchronization (~40+ sub-steps across 10 chapters) so every
+    button click matches the exact second it is explained.
 
 Usage:
-  # Fast ~6-minute executive cut (all 10 chapters + intro/outro):
-  python scripts/generate_walkthrough_video.py --mode executive
+  # Full ~28-30 minute 1080p training master (all 10 chapters):
+  python scripts/generate_walkthrough_video.py --output exports/EMA_LDN_Training_Master_1080p.mp4
 
-  # Full ~28-30 minute comprehensive training walkthrough:
-  python scripts/generate_walkthrough_video.py --mode full
-
-  # Custom output or 1080p:
-  python scripts/generate_walkthrough_video.py --mode full --fullhd --output exports/EMA_LDN_30min_Full.mp4
+  # Quick 1-chapter / 2-chapter quality check (e.g. Web + Mobile Phone):
+  python scripts/generate_walkthrough_video.py --chapters 1,5 --output exports/EMA_LDN_Preview_1080p.mp4
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
+import concurrent.futures
 import json
-import os
 import shutil
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import List, Optional, Tuple
 
 import edge_tts
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import CDPSession, Frame, Page, sync_playwright
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-SLIDES_HTML = ROOT_DIR / "scripts" / "video_title_slides.html"
-DEFAULT_BUILD_DIR = ROOT_DIR / "exports" / "video_build"
-DEFAULT_OUTPUT = ROOT_DIR / "exports" / "EMA_LDN_System_Walkthrough.mp4"
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT_DIR = SCRIPT_DIR.parent
+sys.path.insert(0, str(SCRIPT_DIR))
 
+from training_narration import (  # noqa: E402
+    CURRICULUM,
+    INTRO_TEXT,
+    OUTRO_TEXT,
+    ChapterCurriculum,
+    SubStep,
+)
 
-# ---------------------------------------------------------------------------
-# Narration Scripts (Executive vs Full 30-Minute Mode)
-# ---------------------------------------------------------------------------
+SLIDES_HTML = SCRIPT_DIR / "video_title_slides.html"
+PHONE_STAGE_HTML = SCRIPT_DIR / "mobile_phone_stage.html"
+BUILD_ROOT = ROOT_DIR / "exports" / "training_1080p_build"
+DEFAULT_OUTPUT = ROOT_DIR / "exports" / "EMA_LDN_Training_Master_1080p.mp4"
 
-INTRO_NARRATION = {
-    "executive": (
-        "Welcome to the official system walkthrough of the Zimbabwe Land Degradation Neutrality "
-        "National Platform, developed for the Environmental Management Agency of Zimbabwe in "
-        "alignment with UNCCD PRAIS 4 reporting standards. Over the next several minutes, we will "
-        "walk through every operational layer of the platform: the National LDN Overview, institutional "
-        "data and metadata submission, national spatial GIS layers, six core field datasets, the "
-        "offline-first Android Mobile Field Suite, provincial verification queues, PRAIS 4 analytics, "
-        "role-based security, and stakeholder support."
-    ),
-    "full": (
-        "Good day, and welcome to the comprehensive operational training walkthrough for the Zimbabwe "
-        "Land Degradation Neutrality National Platform, built for the Environmental Management Agency "
-        "of Zimbabwe. This platform serves as Zimbabwe's unified digital backbone for monitoring "
-        "Sustainable Development Goal indicator fifteen point three point one, coordinating district "
-        "field teams across all ten provinces and sixty-three districts, verifying spatial and soil "
-        "laboratory evidence, and compiling submission-ready national reports for the UNCCD PRAIS 4 "
-        "reporting portal. Across ten structured chapters, we will demonstrate the entire lifecycle of "
-        "data — from offline GPS and polygon capture in remote rural wards, through provincial technical "
-        "verification and interactive national mapping, all the way to executive analytics, role-based "
-        "governance, and stakeholder helpdesk management."
-    ),
-}
-
-OUTRO_NARRATION = {
-    "executive": (
-        "That concludes our walkthrough of the Zimbabwe Land Degradation Neutrality National Platform "
-        "and Android Mobile Field Suite. From offline district capture to provincial quality assurance, "
-        "spatial mapping, and UNCCD PRAIS 4 reporting, EMA Zimbabwe now operates a unified, auditable "
-        "national pipeline for land restoration and neutrality. Thank you for watching."
-    ),
-    "full": (
-        "We have now completed the full ten-chapter operational walkthrough of the Zimbabwe Land "
-        "Degradation Neutrality National Platform. Together, we examined the national executive "
-        "scorecard, formal dataset registration with metadata and supporting reports, multi-layer "
-        "national GIS mapping, all six baseline field datasets, the offline-first Android mobile "
-        "field suite for UNCCD Strategic Objectives one through five, provincial verification queues, "
-        "PRAIS 4 analytics and reporting exports, institutional authentication and audit logs, the "
-        "stakeholder support desk, and direct Android APK deployment. For account provisioning, "
-        "district officer training, or technical support, please use the built-in Contact Administrator "
-        "portal inside the platform. Thank you for your commitment to advancing Land Degradation "
-        "Neutrality across Zimbabwe."
-    ),
-}
-
-
-@dataclass
-class ChapterSpec:
-    index: int
-    slide_index: int
-    title_announcement: str
-    narration_executive: str
-    narration_full: str
-    is_mobile: bool = False
-
-
-CHAPTERS: List[ChapterSpec] = [
-    ChapterSpec(
-        index=1,
-        slide_index=1,
-        title_announcement="Chapter One. System Overview and National LDN Scorecard.",
-        narration_executive=(
-            "We begin on the National Overview dashboard. The platform follows a clean institutional "
-            "layout organized into three sidebar sections: Reporting, Field Datasets, and System and Support. "
-            "At the top, executive scorecard metrics summarize Zimbabwe's baseline land area, degraded and "
-            "improving zones, soil carbon coverage, and active district reporting progress across all ten "
-            "provinces. Scrolling down reveals the provincial breakdown and strategic objective indicators "
-            "aligned with UNCCD PRAIS 4."
-        ),
-        narration_full=(
-            "We begin our walkthrough on the National Overview page, which serves as the executive landing "
-            "screen for Environmental Management Agency leadership, provincial focal points, and national "
-            "UNCCD reporting officers. Notice the clean, distraction-free editorial layout modeled after "
-            "international environmental reporting portals. On the left, the navigation sidebar is clearly "
-            "organized into three institutional pillars. First, Reporting — covering the National Overview, "
-            "Submit Data and Metadata, Evidence Registry, Verification Queues, National Layers, Analytics, "
-            "and the UNCCD Reporting Desk. Second, Field Datasets — providing direct access to the six core "
-            "monitoring repositories: LDN Framework, Soil Core Monitoring, Interventions and Reclamation, "
-            "Drylands Vulnerability, Field Photo Gallery, and the National Data Explorer. Third, System and "
-            "Support — housing the Mobile Field App download center, Account Settings, System Administration, "
-            "and the Contact Administrator helpdesk. On the main canvas, live national indicators summarize "
-            "SDG fifteen point three point one performance across Zimbabwe's ten provinces and sixty-three "
-            "districts, distinguishing degraded, stable, and improving land classes so leadership can "
-            "immediately track progress toward Zimbabwe's Land Degradation Neutrality targets."
-        ),
-    ),
-    ChapterSpec(
-        index=2,
-        slide_index=2,
-        title_announcement="Chapter Two. Submit Data, Metadata, and Supporting Reports.",
-        narration_executive=(
-            "Next is the Submit Data, Metadata, and Supporting Reports workspace, built directly from EMA "
-            "stakeholder feedback. Here, officers can submit an individual field observation, register a "
-            "formal dataset with structured UNCCD metadata, or attach supporting PDF, Word, Excel, and "
-            "GeoJSON reports. Province selection automatically cascades to valid Zimbabwean districts, "
-            "and every registered dataset immediately appears in the Dataset Catalogue."
-        ),
-        narration_full=(
-            "In Chapter Two, we explore the Submit Data, Metadata, and Supporting Reports workspace. "
-            "This module was designed directly in response to EMA technical feedback requiring a structured "
-            "way for provincial officers and partner institutions to contribute datasets alongside complete "
-            "metadata and supporting documentation. At the top, three focused tabs organize the workflow. "
-            "Under Submit Field Data, officers can log a structured observation for any of the five UNCCD "
-            "modules directly from the web browser. Notice the cascading geographic validation: selecting "
-            "a province such as Masvingo or Midlands automatically populates the district dropdown with "
-            "only the official districts belonging to that province, eliminating spelling inconsistencies "
-            "in national reporting. Under Register Dataset and Metadata, data custodians record the dataset "
-            "title, thematic domain, custodian agency, spatial coverage, temporal reference period, "
-            "methodology, and access classification, while uploading supporting PDF technical reports, "
-            "Excel annexes, or GeoJSON boundaries. Finally, the Dataset Catalogue tab displays all "
-            "registered national datasets with downloadable supporting reports and full audit metadata."
-        ),
-    ),
-    ChapterSpec(
-        index=3,
-        slide_index=3,
-        title_announcement="Chapter Three. National Spatial Layers and Mapping Hub.",
-        narration_executive=(
-            "The National Spatial Layers hub brings every geospatial dataset in Zimbabwe onto one interactive "
-            "map. Analysts can toggle LDN monitoring sites, five hundred and ninety-six soil quality cores, "
-            "restoration interventions, drylands vulnerability zones, and illegal mining pressures. "
-            "Mobile-walked GPS polygons submitted from the Android field app also render live on this map "
-            "with instant attribute inspection popups."
-        ),
-        narration_full=(
-            "Chapter Three showcases the National Spatial Layers and Mapping Hub, the geospatial heart of "
-            "the platform. Upon opening the page, the interactive map frames the full national extent of "
-            "Zimbabwe. Using the layer controls, GIS specialists and provincial officers can toggle multiple "
-            "thematic layers simultaneously: LDN baseline field points, five hundred and ninety-six "
-            "georeferenced soil quality cores, land reclamation and reforestation interventions, drylands "
-            "monitoring sites, and illegal mining disturbance hotspots. Crucially, this map is also directly "
-            "connected to our modular mobile ingestion pipeline. Whenever a district officer walks the "
-            "perimeter of a gulley reclamation site or wetland buffer using the Android mobile app, the "
-            "resulting GeoJSON polygon is rendered directly onto the National Layers map in real time, "
-            "complete with calculated geodesic area in hectares and perimeter in meters. Clicking any "
-            "marker or polygon opens an institutional attribute card displaying ward, district, land cover "
-            "status, and verification state, while basemap controls allow switching between satellite "
-            "imagery and topographic reference maps."
-        ),
-    ),
-    ChapterSpec(
-        index=4,
-        slide_index=4,
-        title_announcement="Chapter Four. Core Field Datasets: LDN, Soil, Interventions, Drylands, and Data Explorer.",
-        narration_executive=(
-            "Under Field Datasets, each national monitoring program has its own dedicated spatial and "
-            "analytical workspace. We view the LDN Framework map, the Soil Quality Core Monitoring map "
-            "displaying all five hundred and ninety-six horizon samples, the Interventions and Reclamation "
-            "Hub framed cleanly on Zimbabwe with Zoom-to-Layer controls, the Drylands Vulnerability map, "
-            "the one hundred and sixty-nine photo Field Evidence Gallery, and the paginated National Data "
-            "Explorer with sticky table headers."
-        ),
-        narration_full=(
-            "In Chapter Four, we walk through the six dedicated workspaces inside the Field Datasets section. "
-            "First, the Land Degradation Neutrality Framework view presents national SDG fifteen point three "
-            "point one field assessments with both a Spatial Map View and a Project Dashboard summarizing "
-            "land cover transitions and degradation drivers. Second, Soil Quality Core Monitoring plots all "
-            "five hundred and ninety-six georeferenced soil horizon cores across Zimbabwe, linking physical "
-            "and chemical laboratory metrics such as soil organic carbon, pH, and bulk density to exact "
-            "sampling coordinates. Third, the Interventions and Reclamation Hub tracks reforestation, gully "
-            "rehabilitation, and sustainable land management projects, opening cleanly framed to Zimbabwe "
-            "with a dedicated Zoom-to-Layer button. Fourth, Drylands Monitoring and Vulnerability highlights "
-            "erosion and desertification risk in arid and semi-arid districts. Fifth, the Field Evidence "
-            "Photo Gallery catalogues one hundred and sixty-nine georeferenced ground photographs searchable "
-            "by district, ward, and land cover. Finally, the National Data Explorer provides full tabular "
-            "access across LDN, Soil Core, and Drylands records with instant search, pagination, sticky "
-            "headers during vertical scrolling, and controlled override tracking."
-        ),
-    ),
-    ChapterSpec(
-        index=5,
-        slide_index=5,
-        title_announcement="Chapter Five. EMA LDN Offline Android Mobile Field Suite.",
-        narration_executive=(
-            "Now we switch to the EMA LDN Mobile Field Suite, designed for rural Zimbabwean wards where "
-            "cellular connectivity is unavailable. Built in a high-contrast daylight interface, it provides "
-            "five UNCCD Strategic Objective modules: LDN Land Condition, Soil Sampling with Lab Bag Tagging, "
-            "Degradation Pressures, Restoration Interventions, and Drylands Vulnerability. Officers can "
-            "capture either a single GPS point or walk a live boundary polygon with automatic hectare "
-            "calculation, queue submissions offline, and sync with one tap when back in network coverage."
-        ),
-        narration_full=(
-            "Chapter Five demonstrates the offline-first EMA Zimbabwe LDN Mobile Field Suite, packaged as "
-            "a native Android APK for district environmental officers working in remote rural wards without "
-            "internet coverage. Designed specifically for bright outdoor daylight conditions, the mobile "
-            "home screen displays the officer's current offline sync queue status alongside five dedicated "
-            "UNCCD Strategic Objective modules: SO1 Land Degradation Condition, SO2 Soil Organic Carbon "
-            "and Core Sampling, SO3 Pressures and Illegal Mining, SO4 Restoration and SLM Interventions, "
-            "and SO5 Drylands and Drought Vulnerability. Inside each module, structured dropdowns enforce "
-            "national data standards, while the Soil module tracks physical sample chain-of-custody through "
-            "Lab Bag Tag numbers and EMA Laboratory reference IDs. At the core of the app is our dual "
-            "spatial capture engine: officers can lock a single GPS coordinate with live accuracy meters, "
-            "or switch to Polygon Walk Mode to trace the perimeter of a degraded gully or rehabilitated "
-            "woodlot on foot, watching real-time geodesic area in hectares and perimeter in meters update "
-            "as they walk. Every saved record is stored safely on the device until connectivity returns, "
-            "at which point one tap synchronizes the entire queue directly to the national web platform."
-        ),
-        is_mobile=True,
-    ),
-    ChapterSpec(
-        index=6,
-        slide_index=6,
-        title_announcement="Chapter Six. Evidence Registry and Provincial Verification Queues.",
-        narration_executive=(
-            "Every record submitted from the mobile field app or web portal flows into the Evidence Registry "
-            "and Provincial Verification Queues. Here, provincial and national QA reviewers inspect submitted "
-            "attributes, photo evidence, and spatial geometries before approving, requesting revisions, or "
-            "rejecting entries — maintaining a complete, auditable verification trail for UNCCD compliance."
-        ),
-        narration_full=(
-            "In Chapter Six, we trace what happens the moment field observations arrive from the Android "
-            "mobile app or the web submission portal. First, the Evidence Registry provides a unified, "
-            "searchable ledger of all incoming observations across all five Strategic Objective modules, "
-            "showing submission source, district, officer identity, spatial geometry type — point or "
-            "walked polygon — and current review status. Next, we open the Verification Queues workspace. "
-            "This is where Zimbabwe's multi-tier quality assurance workflow operates. Provincial reviewers "
-            "filter pending submissions by province, module, or status, inspect the full attribute record "
-            "and coordinate accuracy, and execute formal review decisions: Approve for National Reporting, "
-            "Request Field Revision with specific comments back to the district officer, or Reject duplicate "
-            "or invalid records. Every status transition is permanently stamped with the reviewer's identity "
-            "and timestamp, guaranteeing full data lineage and auditability during UNCCD PRAIS 4 review."
-        ),
-    ),
-    ChapterSpec(
-        index=7,
-        slide_index=7,
-        title_announcement="Chapter Seven. Provincial Analytics and UNCCD PRAIS 4 Reporting Desk.",
-        narration_executive=(
-            "Verified records power the Analytics workspace and the UNCCD PRAIS 4 Reporting Desk. "
-            "Analysts compare degradation and restoration performance across provinces, review SDG 15.3.1 "
-            "indicator balances, and generate export-ready CSV, JSON, and GeoJSON reporting packages "
-            "formatted for national UNCCD submission."
-        ),
-        narration_full=(
-            "Chapter Seven moves from verified field records to national synthesis and international "
-            "reporting. Inside the Analytics workspace, interactive charts and provincial comparison tables "
-            "break down land degradation neutrality metrics across Zimbabwe's ten provinces, comparing "
-            "degraded hectares against rehabilitated and improved areas, highlighting dominant degradation "
-            "drivers, and tracking soil organic carbon sampling density. Moving to the UNCCD PRAIS 4 "
-            "Reporting Desk, the National Focal Point reviews readiness checklists across Strategic "
-            "Objectives one through five, inspects aggregated indicator tables formatted for PRAIS 4 "
-            "entry, and downloads structured national export packages in CSV, JSON, and GeoJSON formats "
-            "alongside linked technical dossier reports."
-        ),
-    ),
-    ChapterSpec(
-        index=8,
-        slide_index=8,
-        title_announcement="Chapter Eight. Authentication, Role-Based Access, and System Administration.",
-        narration_executive=(
-            "Security and institutional governance are managed through Account Settings and System "
-            "Administration. The platform uses scrypt password hashing and signed HttpOnly sessions across "
-            "four EMA roles: System Administrator, National Reporting Officer, GIS Specialist, and District "
-            "Officer. Administrators can provision accounts, adjust role permissions, and inspect the live "
-            "authentication and access audit log."
-        ),
-        narration_full=(
-            "In Chapter Eight, we examine institutional security, authentication, and governance. "
-            "The platform implements real server-side authentication using scrypt cryptographic password "
-            "hashing and signed HttpOnly session cookies, supporting four distinct EMA institutional roles: "
-            "System Administrator, National Reporting Officer, GIS Specialist, and District Field Officer. "
-            "Inside the four-tab Settings workspace, signed-in staff manage their Account overview, "
-            "institutional Profile details including province and station assignment, Security password "
-            "updates, and operational Notification preferences. Switching to the System Administration "
-            "panel — restricted exclusively to Administrators — IT leads can view all active EMA accounts, "
-            "create new provincial or district users, update role assignments, and monitor the live "
-            "Authentication and Governance Access Log recording sign-ins, role changes, and administrative "
-            "events."
-        ),
-    ),
-    ChapterSpec(
-        index=9,
-        slide_index=9,
-        title_announcement="Chapter Nine. Contact Administrator, Helpdesk, and Field Support.",
-        narration_executive=(
-            "To close the communication loop between district officers, external stakeholders, and EMA "
-            "headquarters, the Contact Administrator and Support portal provides a structured helpdesk. "
-            "Users submit categorized support requests or dataset correction inquiries, receive an instant "
-            "ticket reference, and administrators manage and resolve tickets directly from the built-in "
-            "Admin Inbox."
-        ),
-        narration_full=(
-            "Chapter Nine highlights the Contact Administrator and Helpdesk portal — another key feature "
-            "implemented directly from EMA stakeholder feedback. Whether a district officer needs assistance "
-            "installing the Android mobile app, a partner institution wishes to clarify metadata standards, "
-            "or a reviewer needs to flag a spatial boundary correction, anyone can submit a structured "
-            "inquiry specifying category, priority level, province, and contact details. Upon submission, "
-            "the system generates a unique tracking reference number and logs the ticket immediately. "
-            "For signed-in EMA Administrators, the built-in Admin Inbox tab appears on the same page, "
-            "enabling support staff to filter open tickets, update resolution status, and keep field teams "
-            "supported nationwide alongside quick-reference operational FAQs."
-        ),
-    ),
-    ChapterSpec(
-        index=10,
-        slide_index=10,
-        title_announcement="Chapter Ten. Android APK Distribution and National Rollout Summary.",
-        narration_executive=(
-            "Finally, the Mobile Field App download page distributes the signed EMA Zimbabwe LDN Android "
-            "APK directly from the national portal — complete with the official EMA crest launcher icon, "
-            "version specifications, and step-by-step installation instructions for district tablets and "
-            "smartphones. Together, the web platform and mobile suite deliver a complete, sovereign "
-            "LDN monitoring system for Zimbabwe."
-        ),
-        narration_full=(
-            "We conclude in Chapter Ten on the Mobile Field App distribution page. Rather than relying on "
-            "external app stores that may be restricted on government devices, EMA distributes the official "
-            "thirty-two megabyte Android APK directly from this portal. Field officers simply open this "
-            "page on their Android tablet or smartphone, tap Download Android APK, install the app bearing "
-            "the official Environmental Management Agency crest, and follow the on-screen onboarding "
-            "checklist to connect their station credentials. With that, the complete operational loop is "
-            "closed: offline field capture in the ward, automated synchronization to the national server, "
-            "provincial technical verification, national GIS mapping, and UNCCD PRAIS 4 reporting for "
-            "Zimbabwe."
-        ),
-    ),
-]
+WIDTH = 1920
+HEIGHT = 1080
 
 
 # ---------------------------------------------------------------------------
-# Helpers: ffmpeg, ffprobe, edge-tts
+# FFmpeg / FFprobe / Edge-TTS Utilities
 # ---------------------------------------------------------------------------
 
 def run_cmd(cmd: List[str], check: bool = True) -> subprocess.CompletedProcess:
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if check and proc.returncode != 0:
         raise RuntimeError(
-            f"Command failed ({proc.returncode}): {' '.join(cmd)}\nSTDERR:\n{proc.stderr[-1500:]}"
+            f"Command failed ({proc.returncode}): {' '.join(cmd)}\nSTDERR:\n{proc.stderr[-1800:]}"
         )
     return proc
 
@@ -390,35 +83,41 @@ def get_media_duration(path: Path) -> float:
     return float(proc.stdout.strip())
 
 
-async def _tts_async(text: str, out_mp3: Path, voice: str, rate: str = "+0%") -> None:
+async def _tts_async(text: str, out_mp3: Path, voice: str, rate: str) -> None:
     communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
-    await communicate.save(str(out_mp3))
-
-
-def _run_coro_isolated(coro) -> None:
-    """Runs an asyncio coroutine in a fresh thread with its own event loop (safe inside sync_playwright)."""
-    import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        pool.submit(asyncio.run, coro).result()
+    await asyncio.wait_for(communicate.save(str(out_mp3)), timeout=65.0)
 
 
 def synthesize_tts(text: str, out_mp3: Path, voice: str, rate: str = "+0%") -> float:
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        _run_coro_isolated(_tts_async(text, out_mp3, voice, rate))
-    except Exception as exc:
-        print(f"  [TTS] Primary voice '{voice}' failed ({exc}); falling back to en-GB-RyanNeural")
-        _run_coro_isolated(_tts_async(text, out_mp3, "en-GB-RyanNeural", rate))
-    return get_media_duration(out_mp3)
+    if out_mp3.exists() and out_mp3.stat().st_size > 2000:
+        return get_media_duration(out_mp3)
+
+    def _worker(v: str) -> None:
+        asyncio.run(_tts_async(text, out_mp3, v, rate))
+
+    candidates = [voice, voice, voice, "en-AU-WilliamMultilingualNeural"]
+    last_exc: Optional[Exception] = None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        for attempt, v in enumerate(candidates, 1):
+            try:
+                if out_mp3.exists() and out_mp3.stat().st_size < 2000:
+                    out_mp3.unlink(missing_ok=True)
+                pool.submit(_worker, v).result(timeout=70.0)
+                if out_mp3.exists() and out_mp3.stat().st_size > 2000:
+                    return get_media_duration(out_mp3)
+            except Exception as exc:
+                last_exc = exc
+                print(f"    [TTS] Attempt {attempt} ({v}) failed: {exc}; retrying...", flush=True)
+                time.sleep(2.0)
+    raise RuntimeError(f"TTS synthesis failed after retries for {out_mp3.name}: {last_exc}")
 
 
 def build_slide_clip(
     png_path: Path,
     audio_path: Path,
     out_mp4: Path,
-    width: int,
-    height: int,
-    pad_seconds: float = 0.7,
+    pad_seconds: float = 0.75,
 ) -> float:
     audio_dur = get_media_duration(audio_path)
     total_dur = audio_dur + pad_seconds
@@ -427,12 +126,12 @@ def build_slide_clip(
         "-loop", "1", "-framerate", "30", "-i", str(png_path),
         "-i", str(audio_path),
         "-filter_complex",
-        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=white,format=yuv420p[v];"
+        f"[0:v]scale={WIDTH}:{HEIGHT}:flags=lanczos,format=yuv420p[v];"
         f"[1:a]apad=pad_dur={pad_seconds:.2f},aresample=48000[a]",
         "-map", "[v]", "-map", "[a]",
         "-t", f"{total_dur:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+        "-preset", "faster", "-crf", "15",
         "-r", "30", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         str(out_mp4),
@@ -440,83 +139,452 @@ def build_slide_clip(
     return total_dur
 
 
-def merge_demo_clip(
-    video_webm: Path,
-    audio_path: Path,
-    out_mp4: Path,
-    width: int,
-    height: int,
-    pad_seconds: float = 0.8,
-) -> float:
-    audio_dur = get_media_duration(audio_path)
-    video_dur = get_media_duration(video_webm)
-    target_dur = audio_dur + pad_seconds
-
-    extra_hold = max(0.0, target_dur - video_dur + 0.5)
-    vfilter = (
-        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=white,"
-        f"fps=30,tpad=stop_mode=clone:stop_duration={extra_hold:.2f},format=yuv420p[v];"
-        f"[1:a]apad=pad_dur={pad_seconds:.2f},aresample=48000[a]"
-    )
-
-    run_cmd([
-        "ffmpeg", "-y",
-        "-i", str(video_webm),
-        "-i", str(audio_path),
-        "-filter_complex", vfilter,
-        "-map", "[v]", "-map", "[a]",
-        "-t", f"{target_dur:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-        "-r", "30", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-        str(out_mp4),
-    ])
-    return target_dur
-
-
 # ---------------------------------------------------------------------------
-# Playwright Choreography Helpers
+# High-Quality 1080p CDP Screencast Recorder (Zero WebM Blur!)
 # ---------------------------------------------------------------------------
 
-def smooth_scroll(page: Page, distance: int, steps: int = 12, delay: float = 0.12) -> None:
-    step = distance / max(steps, 1)
-    for _ in range(steps):
+class CDPScreenRecorder:
+    """
+    Captures crisp 1920x1080 JPEG (q=96) frames straight from Chromium's compositor
+    via CDP Page.startScreencast, preserving exact wall-clock timestamps and
+    encoding directly to high-profile H.264 MP4 synced with sub-step narration.
+    """
+
+    def __init__(self, page: Page, frames_dir: Path) -> None:
+        self.page = page
+        self.frames_dir = frames_dir
+        self.frames_dir.mkdir(parents=True, exist_ok=True)
+        self.cdp: Optional[CDPSession] = None
+        self.frames: List[Tuple[Path, float]] = []
+        self.start_ts: float = 0.0
+        self.active: bool = False
+        self._counter: int = 0
+
+    def _on_frame(self, params: dict) -> None:
+        if not self.active:
+            return
+        now = time.perf_counter()
+        session_id = params.get("sessionId")
+        data_b64 = params.get("data", "")
         try:
-            page.evaluate(f"window.scrollBy(0, {step:.1f})")
+            if self.cdp and session_id is not None:
+                self.cdp.send("Page.screencastFrameAck", {"sessionId": session_id})
         except Exception:
             pass
-        time.sleep(delay)
+        if not data_b64:
+            return
+        self._counter += 1
+        frame_path = self.frames_dir / f"f_{self._counter:06d}.jpg"
+        frame_path.write_bytes(base64.b64decode(data_b64))
+        self.frames.append((frame_path, now))
+
+    def start(self) -> None:
+        self.frames.clear()
+        self._counter = 0
+        self.cdp = self.page.context.new_cdp_session(self.page)
+        self.cdp.on("Page.screencastFrame", self._on_frame)
+        self.active = True
+        self.start_ts = time.perf_counter()
+        # Capture an immediate initial frame so t=0 is never empty
+        init_path = self.frames_dir / "f_000000.jpg"
+        try:
+            self.page.screenshot(path=str(init_path), type="jpeg", quality=96)
+            self.frames.append((init_path, self.start_ts))
+        except Exception:
+            pass
+        self.cdp.send("Page.startScreencast", {
+            "format": "jpeg",
+            "quality": 96,
+            "maxWidth": WIDTH,
+            "maxHeight": HEIGHT,
+            "everyNthFrame": 1,
+        })
+
+    def stop_and_encode(self, audio_path: Path, out_mp4: Path, pad_seconds: float = 0.6) -> float:
+        end_ts = time.perf_counter()
+        # Grab a crisp final frame before stopping
+        try:
+            self._counter += 1
+            last_path = self.frames_dir / f"f_{self._counter:06d}.jpg"
+            self.page.screenshot(path=str(last_path), type="jpeg", quality=96)
+            self.frames.append((last_path, end_ts))
+        except Exception:
+            pass
+
+        self.active = False
+        try:
+            if self.cdp:
+                self.cdp.send("Page.stopScreencast")
+                self.cdp.detach()
+        except Exception:
+            pass
+        self.cdp = None
+
+        if not self.frames:
+            raise RuntimeError("CDPScreenRecorder captured 0 frames.")
+
+        audio_dur = get_media_duration(audio_path)
+        target_dur = audio_dur + pad_seconds
+
+        # Build wall-clock-accurate concat manifest
+        lines: List[str] = []
+        total_video_dur = 0.0
+        for idx, (fpath, ts) in enumerate(self.frames):
+            if idx + 1 < len(self.frames):
+                dur = max(0.016, self.frames[idx + 1][1] - ts)
+            else:
+                # Hold final crisp frame through end of narration + pad
+                dur = max(0.2, target_dur - total_video_dur + 0.3)
+            total_video_dur += dur
+            lines.append(f"file '{fpath.resolve().as_posix()}'")
+            lines.append(f"duration {dur:.4f}")
+        # FFmpeg concat demuxer requires repeating last file path
+        lines.append(f"file '{self.frames[-1][0].resolve().as_posix()}'")
+
+        manifest = self.frames_dir / "frames.txt"
+        manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        run_cmd([
+            "ffmpeg", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(manifest),
+            "-i", str(audio_path),
+            "-filter_complex",
+            f"[0:v]scale={WIDTH}:{HEIGHT}:flags=lanczos,fps=30,format=yuv420p[v];"
+            f"[1:a]apad=pad_dur={pad_seconds:.2f},aresample=48000[a]",
+            "-map", "[v]", "-map", "[a]",
+            "-t", f"{target_dur:.3f}",
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-preset", "faster", "-crf", "15",
+            "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            str(out_mp4),
+        ])
+
+        # Clean up raw JPEGs immediately to keep disk footprint tiny
+        shutil.rmtree(self.frames_dir, ignore_errors=True)
+        return target_dur
 
 
-def safe_goto(page: Page, url: str, wait_sec: float = 2.5) -> None:
-    try:
-        page.goto(url, wait_until="domcontentloaded", timeout=25000)
-    except Exception:
-        pass
-    try:
-        page.wait_for_load_state("networkidle", timeout=6000)
-    except Exception:
-        pass
-    time.sleep(wait_sec)
+# ---------------------------------------------------------------------------
+# Visible Training Cursor, Click Ripple & Step Caption Overlay
+# ---------------------------------------------------------------------------
+
+OVERLAY_JS = r"""
+(() => {
+  if (window.__emaTrainingOverlay) return;
+  window.__emaTrainingOverlay = true;
+
+  const style = document.createElement('style');
+  style.id = 'ema-training-style';
+  style.textContent = `
+    #ema-cursor {
+      position: fixed;
+      top: 0; left: 0;
+      width: 30px; height: 30px;
+      pointer-events: none;
+      z-index: 2147483647;
+      transform: translate3d(960px, 540px, 0);
+      transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.42));
+    }
+    .ema-ripple-outer {
+      position: fixed;
+      width: 18px; height: 18px;
+      margin-left: -9px; margin-top: -9px;
+      border-radius: 50%;
+      border: 4px solid #c9a227;
+      background: rgba(201, 162, 39, 0.28);
+      pointer-events: none;
+      z-index: 2147483646;
+      animation: emaRippleExpand 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .ema-ripple-inner {
+      position: fixed;
+      width: 14px; height: 14px;
+      margin-left: -7px; margin-top: -7px;
+      border-radius: 50%;
+      border: 3px solid #0b5d2d;
+      pointer-events: none;
+      z-index: 2147483646;
+      animation: emaRippleExpand 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+    }
+    @keyframes emaRippleExpand {
+      0%   { transform: scale(0.6); opacity: 1; }
+      100% { transform: scale(4.2); opacity: 0; }
+    }
+    .ema-spotlight-ring {
+      position: fixed;
+      pointer-events: none;
+      z-index: 2147483645;
+      border: 3px solid #c9a227;
+      border-radius: 8px;
+      box-shadow: 0 0 0 6px rgba(201, 162, 39, 0.25), 0 0 18px rgba(4, 48, 22, 0.25);
+      transition: opacity 0.25s ease;
+    }
+    #ema-step-bar {
+      position: fixed;
+      left: 24px;
+      bottom: 22px;
+      z-index: 2147483644;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(4, 48, 22, 0.94);
+      color: #ffffff;
+      border: 1.5px solid #c9a227;
+      border-radius: 6px;
+      padding: 10px 18px;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+      max-width: 780px;
+    }
+    #ema-step-bar .step-id {
+      background: #c9a227;
+      color: #043016;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    #ema-step-bar .step-text {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const cursor = document.createElement('div');
+  cursor.id = 'ema-cursor';
+  cursor.innerHTML = `
+    <svg width="30" height="30" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M4 2.5L23.5 13.8L14.5 15.8L10.6 24.5L4 2.5Z"
+            fill="#FFFFFF" stroke="#043016" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="4.5" cy="3.5" r="2" fill="#c9a227"/>
+    </svg>
+  `;
+  document.body.appendChild(cursor);
+
+  const bar = document.createElement('div');
+  bar.id = 'ema-step-bar';
+  bar.innerHTML = `<span class="step-id" id="ema-step-id">STEP</span><span class="step-text" id="ema-step-text">Training Walkthrough</span>`;
+  document.body.appendChild(bar);
+
+  window.__emaMoveCursor = (x, y) => {
+    const c = document.getElementById('ema-cursor');
+    if (c) c.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+  };
+
+  window.__emaClickRipple = (x, y) => {
+    for (const cls of ['ema-ripple-outer', 'ema-ripple-inner']) {
+      const r = document.createElement('div');
+      r.className = cls;
+      r.style.left = `${Math.round(x)}px`;
+      r.style.top = `${Math.round(y)}px`;
+      document.body.appendChild(r);
+      setTimeout(() => r.remove(), 800);
+    }
+  };
+
+  window.__emaSpotlightRect = (rect, durationMs = 1100) => {
+    const ring = document.createElement('div');
+    ring.className = 'ema-spotlight-ring';
+    ring.style.left = `${Math.max(0, rect.x - 5)}px`;
+    ring.style.top = `${Math.max(0, rect.y - 5)}px`;
+    ring.style.width = `${rect.width + 10}px`;
+    ring.style.height = `${rect.height + 10}px`;
+    document.body.appendChild(ring);
+    setTimeout(() => { ring.style.opacity = '0'; }, Math.max(200, durationMs - 250));
+    setTimeout(() => ring.remove(), durationMs + 100);
+  };
+
+  window.__emaSetStep = (stepId, label) => {
+    const idEl = document.getElementById('ema-step-id');
+    const txtEl = document.getElementById('ema-step-text');
+    if (idEl) idEl.textContent = `STEP ${stepId}`;
+    if (txtEl) txtEl.textContent = label;
+  };
+})();
+"""
 
 
-def safe_click_text(page: Page, text: str, wait_sec: float = 1.5) -> bool:
-    try:
-        loc = page.get_by_text(text, exact=False).first
-        if loc.is_visible(timeout=2500):
-            loc.click(timeout=3000)
-            time.sleep(wait_sec)
+class TrainingDirector:
+    """Drives visible cursor motion, click highlight rings, spotlight boxes, and step captions."""
+
+    def __init__(self, page: Page) -> None:
+        self.page = page
+
+    def ensure_overlay(self, step_id: str, label: str) -> None:
+        try:
+            self.page.evaluate(OVERLAY_JS)
+            self.page.evaluate(
+                "([id, lbl]) => window.__emaSetStep && window.__emaSetStep(id, lbl)",
+                [step_id, label],
+            )
+        except Exception:
+            pass
+
+    def goto(self, url: str, step_id: str, label: str, wait_sec: float = 2.0) -> None:
+        try:
+            self.page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        except Exception:
+            pass
+        try:
+            self.page.wait_for_load_state("networkidle", timeout=6000)
+        except Exception:
+            pass
+        self.ensure_overlay(step_id, label)
+        time.sleep(wait_sec)
+
+    def move_to(self, x: float, y: float, wait_sec: float = 0.5) -> None:
+        try:
+            self.page.evaluate("([x, y]) => window.__emaMoveCursor && window.__emaMoveCursor(x, y)", [x, y])
+        except Exception:
+            pass
+        time.sleep(wait_sec)
+
+    def highlight_and_click_locator(self, locator, wait_after: float = 1.2, offset_xy: Tuple[float, float] = (0, 0)) -> bool:
+        try:
+            if not locator.is_visible(timeout=2500):
+                return False
+            try:
+                locator.scroll_into_view_if_needed(timeout=2000)
+            except Exception:
+                pass
+            box = locator.bounding_box()
+            if not box:
+                return False
+            cx = box["x"] + box["width"] / 2.0 + offset_xy[0]
+            cy = box["y"] + box["height"] / 2.0 + offset_xy[1]
+            self.move_to(cx, cy, wait_sec=0.48)
+            rect = {
+                "x": box["x"] + offset_xy[0],
+                "y": box["y"] + offset_xy[1],
+                "width": box["width"],
+                "height": box["height"],
+            }
+            self.page.evaluate("([r]) => window.__emaSpotlightRect && window.__emaSpotlightRect(r, 1200)", [rect])
+            time.sleep(0.22)
+            self.page.evaluate("([x, y]) => window.__emaClickRipple && window.__emaClickRipple(x, y)", [cx, cy])
+            locator.click(timeout=3500)
+            time.sleep(wait_after)
             return True
-    except Exception:
-        pass
-    return False
+        except Exception:
+            return False
+
+    def click_text(self, text: str, wait_after: float = 1.2) -> bool:
+        return self.highlight_and_click_locator(self.page.get_by_text(text, exact=False).first, wait_after)
+
+    def click_button(self, name: str, wait_after: float = 1.2) -> bool:
+        loc = self.page.get_by_role("button", name=name, exact=False).first
+        if self.highlight_and_click_locator(loc, wait_after):
+            return True
+        return self.click_text(name, wait_after)
+
+    def click_link(self, name: str, wait_after: float = 1.4) -> bool:
+        loc = self.page.get_by_role("link", name=name, exact=False).first
+        if self.highlight_and_click_locator(loc, wait_after):
+            return True
+        return self.click_text(name, wait_after)
+
+    def spotlight_locator(self, locator, hold_sec: float = 1.4, offset_xy: Tuple[float, float] = (0, 0)) -> bool:
+        try:
+            if not locator.is_visible(timeout=2000):
+                return False
+            box = locator.bounding_box()
+            if not box:
+                return False
+            cx = box["x"] + box["width"] / 2.0 + offset_xy[0]
+            cy = box["y"] + box["height"] / 2.0 + offset_xy[1]
+            self.move_to(cx, cy, wait_sec=0.45)
+            rect = {
+                "x": box["x"] + offset_xy[0],
+                "y": box["y"] + offset_xy[1],
+                "width": box["width"],
+                "height": box["height"],
+            }
+            self.page.evaluate(
+                "([r, ms]) => window.__emaSpotlightRect && window.__emaSpotlightRect(r, ms)",
+                [rect, int(hold_sec * 1000)],
+            )
+            time.sleep(hold_sec)
+            return True
+        except Exception:
+            return False
+
+    def click_in_phone(self, text: str, wait_after: float = 1.4) -> bool:
+        """Visibly moves the cursor onto the Android phone iframe screen and taps a button/text."""
+        try:
+            iframe_el = self.page.locator("#mobile-iframe")
+            ibox = iframe_el.bounding_box()
+            if not ibox:
+                return False
+            floc = self.page.frame_locator("#mobile-iframe")
+            target = floc.get_by_text(text, exact=False).first
+            if not target.is_visible(timeout=2500):
+                return False
+            try:
+                target.scroll_into_view_if_needed(timeout=2000)
+            except Exception:
+                pass
+            tbox = target.bounding_box()
+            if not tbox:
+                return False
+            # bounding_box() inside frame_locator already returns page coordinates in Playwright
+            cx = tbox["x"] + tbox["width"] / 2.0
+            cy = tbox["y"] + tbox["height"] / 2.0
+            self.move_to(cx, cy, wait_sec=0.48)
+            self.page.evaluate("([r]) => window.__emaSpotlightRect && window.__emaSpotlightRect(r, 1100)", [tbox])
+            time.sleep(0.22)
+            self.page.evaluate("([x, y]) => window.__emaClickRipple && window.__emaClickRipple(x, y)", [cx, cy])
+            target.click(timeout=3500)
+            time.sleep(wait_after)
+            return True
+        except Exception:
+            return False
+
+    def scroll_phone(self, dy: int, steps: int = 10) -> None:
+        try:
+            frame = self.page.frame(url="*localhost:5173*") or (
+                self.page.frames[1] if len(self.page.frames) > 1 else None
+            )
+            if not frame:
+                return
+            step = dy / max(steps, 1)
+            for _ in range(steps):
+                frame.evaluate(f"window.scrollBy(0, {step:.1f})")
+                time.sleep(0.11)
+        except Exception:
+            pass
+
+    def smooth_scroll(self, dy: int, steps: int = 14, delay: float = 0.11) -> None:
+        step = dy / max(steps, 1)
+        for _ in range(steps):
+            try:
+                self.page.evaluate(f"window.scrollBy(0, {step:.1f})")
+            except Exception:
+                pass
+            time.sleep(delay)
+
+    def set_phone_callout(self, badge: str, title: str, desc: str, bullets: List[str], net: str = "OFFLINE READY") -> None:
+        try:
+            self.page.evaluate(
+                "([b, t, d, bl, n]) => window.setPhoneStep && window.setPhoneStep(b, t, d, bl, n)",
+                [badge, title, desc, bullets, net],
+            )
+        except Exception:
+            pass
 
 
 def ensure_signed_in(page: Page, web_url: str) -> None:
-    """Signs in as EMA System Administrator via /api/auth/login so Admin/Settings/Inbox views work."""
-    safe_goto(page, f"{web_url}/national-overview", wait_sec=1.5)
     try:
+        page.goto(f"{web_url}/national-overview", wait_until="domcontentloaded", timeout=20000)
         page.evaluate(
             """async () => {
                 await fetch('/api/auth/login', {
@@ -529,288 +597,509 @@ def ensure_signed_in(page: Page, web_url: str) -> None:
                 });
             }"""
         )
-        time.sleep(0.5)
+        time.sleep(0.4)
     except Exception:
         pass
 
 
-def pace_remaining(start_ts: float, target_dur: float, page: Optional[Page] = None) -> None:
-    elapsed = time.time() - start_ts
-    remaining = target_dur - elapsed
-    if remaining > 1.0:
-        # Gentle scroll settle while letting narration finish cleanly
-        if page and remaining > 4.0:
-            time.sleep(remaining * 0.45)
-            try:
-                page.evaluate("window.scrollTo({ top: 0, behavior: 'smooth' })")
-            except Exception:
-                pass
-            time.sleep(max(0.5, target_dur - (time.time() - start_ts)))
-        else:
-            time.sleep(remaining)
+def pace_until(t0: float, target_dur: float, tr: TrainingDirector, idle_scroll: bool = False) -> None:
+    remaining = target_dur - (time.perf_counter() - t0)
+    if remaining <= 0.4:
+        return
+    if idle_scroll and remaining > 4.0:
+        time.sleep(remaining * 0.4)
+        tr.smooth_scroll(220, steps=10, delay=0.1)
+        left = target_dur - (time.perf_counter() - t0)
+        if left > 0.3:
+            time.sleep(left)
+    else:
+        time.sleep(remaining)
 
 
-def run_chapter_choreography(
-    chapter_idx: int,
-    page: Page,
+# ---------------------------------------------------------------------------
+# Synchronized Sub-Step Interactive Choreography (Every Button & Feature!)
+# ---------------------------------------------------------------------------
+
+def execute_substep(
+    substep: SubStep,
+    tr: TrainingDirector,
     web_url: str,
     mobile_url: str,
     target_dur: float,
 ) -> None:
-    t0 = time.time()
-    scale = max(1.0, target_dur / 26.0)
+    sid = substep.step_id
+    lbl = substep.label
+    t0 = time.perf_counter()
+    tr.ensure_overlay(sid, lbl)
 
-    if chapter_idx == 1:
-        # National Overview
-        safe_goto(page, f"{web_url}/national-overview", wait_sec=2.5 * min(scale, 1.5))
-        smooth_scroll(page, 480, steps=14, delay=0.14 * min(scale, 1.8))
-        time.sleep(2.5 * min(scale, 1.8))
-        smooth_scroll(page, 520, steps=14, delay=0.14 * min(scale, 1.8))
-        time.sleep(2.5 * min(scale, 1.8))
-        smooth_scroll(page, -1000, steps=12, delay=0.1)
+    # ---------------- CHAPTER 1 ----------------
+    if sid == "1.1":
+        tr.goto(f"{web_url}/national-overview", sid, lbl, wait_sec=2.0)
+        # Sweep cursor gently down the 3 sidebar sections to highlight navigation
+        for y in (190, 260, 340, 440, 560, 720, 860):
+            tr.move_to(135, y, wait_sec=0.8)
+        tr.move_to(620, 260, wait_sec=0.6)
 
-    elif chapter_idx == 2:
-        # Submit Data, Metadata & Supporting Reports
-        safe_goto(page, f"{web_url}/submit-data", wait_sec=2.5)
-        smooth_scroll(page, 420, steps=12, delay=0.14)
-        time.sleep(2.0 * min(scale, 1.8))
-        safe_click_text(page, "Register Dataset", wait_sec=2.2 * min(scale, 1.5))
-        smooth_scroll(page, 460, steps=12, delay=0.14)
-        time.sleep(2.2 * min(scale, 1.8))
-        safe_click_text(page, "Dataset Catalogue", wait_sec=2.2 * min(scale, 1.5))
-        smooth_scroll(page, 380, steps=10, delay=0.14)
+    elif sid == "1.2":
+        tr.ensure_overlay(sid, lbl)
+        for x in (440, 780, 1140, 1520):
+            tr.move_to(x, 270, wait_sec=1.3)
+            tr.page.evaluate("([x,y]) => window.__emaClickRipple && window.__emaClickRipple(x,y)", [x, 270])
+            time.sleep(0.8)
 
-    elif chapter_idx == 3:
-        # National Spatial Layers
-        safe_goto(page, f"{web_url}/layers", wait_sec=4.0)
-        time.sleep(2.5 * min(scale, 1.8))
-        safe_click_text(page, "Soil", wait_sec=2.0)
-        safe_click_text(page, "Illegal Mining", wait_sec=2.5)
-        time.sleep(3.0 * min(scale, 2.0))
+    elif sid == "1.3":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(480, steps=16, delay=0.12)
+        tr.move_to(720, 460, wait_sec=1.2)
+        tr.smooth_scroll(460, steps=16, delay=0.12)
+        tr.move_to(1180, 520, wait_sec=1.2)
 
-    elif chapter_idx == 4:
-        # Core Field Datasets tour
-        routes = [
-            ("/ldn", 3.5),
-            ("/soil", 3.8),
-            ("/interventions", 3.5),
-            ("/drylands", 3.2),
-            ("/gallery", 2.8),
-            ("/database", 3.2),
-        ]
-        per_route_extra = max(0.0, (target_dur - 22.0) / len(routes))
-        for route, base_wait in routes:
-            safe_goto(page, f"{web_url}{route}", wait_sec=base_wait)
-            if route in ("/gallery", "/database"):
-                smooth_scroll(page, 360, steps=10, delay=0.12)
-            time.sleep(per_route_extra)
+    elif sid == "1.4":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(-960, steps=14, delay=0.09)
+        tr.move_to(1760, 42, wait_sec=1.2)
+        tr.click_link("Submit Data", wait_after=1.5)
 
-    elif chapter_idx == 5:
-        # Mobile Field Suite (hosted on localhost:5173)
-        safe_goto(page, mobile_url, wait_sec=3.0)
-        time.sleep(2.0 * min(scale, 1.6))
-        smooth_scroll(page, 320, steps=10, delay=0.14)
-        time.sleep(1.8 * min(scale, 1.6))
-        # Open Soil or LDN module if clickable
-        if not safe_click_text(page, "SO1", wait_sec=2.5):
-            safe_click_text(page, "Land Degradation", wait_sec=2.5)
-        smooth_scroll(page, 420, steps=12, delay=0.15)
-        time.sleep(2.2 * min(scale, 1.8))
-        safe_click_text(page, "Polygon", wait_sec=2.2)
-        smooth_scroll(page, 350, steps=10, delay=0.14)
-        time.sleep(2.0 * min(scale, 1.8))
+    # ---------------- CHAPTER 2 ----------------
+    elif sid == "2.1":
+        tr.goto(f"{web_url}/submit-data", sid, lbl, wait_sec=2.0)
+        tr.spotlight_locator(tr.page.get_by_text("Submit Field Data", exact=False).first, hold_sec=1.4)
+        tr.spotlight_locator(tr.page.get_by_text("Register Dataset", exact=False).first, hold_sec=1.4)
+        tr.spotlight_locator(tr.page.get_by_text("Dataset Catalogue", exact=False).first, hold_sec=1.4)
 
-    elif chapter_idx == 6:
-        # Evidence Registry & Verification Queues
-        safe_goto(page, f"{web_url}/evidence/registry", wait_sec=3.0)
-        smooth_scroll(page, 460, steps=12, delay=0.14)
-        time.sleep(3.0 * min(scale, 2.0))
-        safe_goto(page, f"{web_url}/verification", wait_sec=3.0)
-        smooth_scroll(page, 460, steps=12, delay=0.14)
-        time.sleep(3.0 * min(scale, 2.0))
+    elif sid == "2.2":
+        tr.ensure_overlay(sid, lbl)
+        # Demonstrate cascading Province -> District dropdown
+        selects = tr.page.locator("select")
+        try:
+            count = selects.count()
+            if count >= 2:
+                # Module dropdown
+                tr.highlight_and_click_locator(selects.nth(0), wait_after=0.8)
+                # Province dropdown -> pick Masvingo
+                prov = selects.nth(1)
+                tr.spotlight_locator(prov, hold_sec=1.2)
+                prov.select_option(label="Masvingo")
+                time.sleep(0.9)
+                if count >= 3:
+                    dist = selects.nth(2)
+                    tr.spotlight_locator(dist, hold_sec=1.5)
+                    opts = dist.locator("option").all_text_contents()
+                    if len(opts) > 1:
+                        dist.select_option(index=1)
+        except Exception:
+            pass
+        tr.smooth_scroll(260, steps=10, delay=0.1)
 
-    elif chapter_idx == 7:
-        # Analytics & UNCCD PRAIS 4 Reporting Desk
-        safe_goto(page, f"{web_url}/analytics", wait_sec=3.2)
-        smooth_scroll(page, 520, steps=14, delay=0.14)
-        time.sleep(3.0 * min(scale, 2.0))
-        safe_goto(page, f"{web_url}/reporting-desk", wait_sec=3.2)
-        smooth_scroll(page, 520, steps=14, delay=0.14)
-        time.sleep(3.0 * min(scale, 2.0))
+    elif sid == "2.3":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(320, steps=12, delay=0.12)
+        inputs = tr.page.locator("input[type='text'], input[type='number'], textarea")
+        try:
+            for i in range(min(3, inputs.count())):
+                tr.spotlight_locator(inputs.nth(i), hold_sec=1.0)
+        except Exception:
+            pass
+        tr.spotlight_locator(tr.page.get_by_role("button", name="Submit", exact=False).first, hold_sec=1.6)
 
-    elif chapter_idx == 8:
-        # Settings & System Admin
-        safe_goto(page, f"{web_url}/settings", wait_sec=2.8)
-        time.sleep(2.0 * min(scale, 1.6))
-        safe_click_text(page, "Profile", wait_sec=1.8)
-        safe_click_text(page, "Security", wait_sec=1.8)
-        safe_goto(page, f"{web_url}/admin", wait_sec=3.0)
-        smooth_scroll(page, 520, steps=14, delay=0.14)
-        time.sleep(2.5 * min(scale, 1.8))
+    elif sid == "2.4":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(-600, steps=10, delay=0.08)
+        tr.click_text("Register Dataset", wait_after=1.8)
+        tr.smooth_scroll(380, steps=14, delay=0.12)
+        tr.smooth_scroll(360, steps=14, delay=0.12)
 
-    elif chapter_idx == 9:
-        # Contact Administrator & Helpdesk
-        safe_goto(page, f"{web_url}/support", wait_sec=2.8)
-        smooth_scroll(page, 480, steps=12, delay=0.14)
-        time.sleep(2.2 * min(scale, 1.8))
-        safe_click_text(page, "Admin Inbox", wait_sec=2.5)
-        smooth_scroll(page, 380, steps=10, delay=0.14)
+    elif sid == "2.5":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(-760, steps=10, delay=0.08)
+        tr.click_text("Dataset Catalogue", wait_after=1.8)
+        tr.smooth_scroll(380, steps=14, delay=0.12)
 
-    elif chapter_idx == 10:
-        # Mobile App APK Distribution & Rollout Summary
-        safe_goto(page, f"{web_url}/mobile-app", wait_sec=3.0)
-        smooth_scroll(page, 520, steps=14, delay=0.14)
-        time.sleep(2.5 * min(scale, 1.8))
-        smooth_scroll(page, 520, steps=14, delay=0.14)
-        time.sleep(2.0 * min(scale, 1.8))
+    # ---------------- CHAPTER 3 ----------------
+    elif sid == "3.1":
+        tr.goto(f"{web_url}/layers", sid, lbl, wait_sec=3.5)
+        tr.move_to(980, 520, wait_sec=1.4)
 
-    pace_remaining(t0, target_dur, page)
+    elif sid == "3.2":
+        tr.ensure_overlay(sid, lbl)
+        for layer_name in ("Soil", "Interventions", "Drylands", "Illegal Mining"):
+            tr.click_text(layer_name, wait_after=1.6)
+        tr.move_to(1020, 540, wait_sec=1.2)
+
+    elif sid == "3.3":
+        tr.ensure_overlay(sid, lbl)
+        tr.click_text("Mobile", wait_after=1.8)
+        tr.move_to(960, 480, wait_sec=1.5)
+        tr.move_to(1120, 560, wait_sec=1.5)
+
+    elif sid == "3.4":
+        tr.ensure_overlay(sid, lbl)
+        # Highlight map zoom + basemap controls
+        tr.spotlight_locator(tr.page.locator(".leaflet-control-zoom-in").first, hold_sec=1.2)
+        tr.highlight_and_click_locator(tr.page.locator(".leaflet-control-zoom-in").first, wait_after=1.5)
+        tr.spotlight_locator(tr.page.locator(".leaflet-control-layers").first, hold_sec=1.4)
+        tr.highlight_and_click_locator(tr.page.locator(".leaflet-control-zoom-out").first, wait_after=1.4)
+
+    # ---------------- CHAPTER 4 ----------------
+    elif sid == "4.1":
+        tr.goto(f"{web_url}/ldn", sid, lbl, wait_sec=3.0)
+        tr.move_to(980, 520, wait_sec=1.5)
+        tr.click_text("Project Dashboard", wait_after=2.5)
+        tr.smooth_scroll(420, steps=14, delay=0.12)
+        tr.smooth_scroll(-420, steps=10, delay=0.08)
+        tr.click_text("Spatial Map View", wait_after=1.6)
+
+    elif sid == "4.2":
+        tr.goto(f"{web_url}/soil", sid, lbl, wait_sec=3.5)
+        tr.move_to(960, 500, wait_sec=1.6)
+        tr.click_text("Project Dashboard", wait_after=2.4)
+        tr.smooth_scroll(380, steps=12, delay=0.12)
+
+    elif sid == "4.3":
+        tr.goto(f"{web_url}/interventions", sid, lbl, wait_sec=3.2)
+        tr.click_text("Zoom to Layer", wait_after=2.0)
+        tr.move_to(1020, 520, wait_sec=1.4)
+        tr.click_text("Project Dashboard", wait_after=2.2)
+
+    elif sid == "4.4":
+        tr.goto(f"{web_url}/drylands", sid, lbl, wait_sec=3.2)
+        tr.click_text("Zoom to Layer", wait_after=1.8)
+        tr.click_text("Project Dashboard", wait_after=2.2)
+
+    elif sid == "4.5":
+        tr.goto(f"{web_url}/gallery", sid, lbl, wait_sec=2.6)
+        tr.spotlight_locator(tr.page.locator("input").first, hold_sec=1.2)
+        tr.smooth_scroll(460, steps=14, delay=0.12)
+        tr.smooth_scroll(420, steps=14, delay=0.12)
+
+    elif sid == "4.6":
+        tr.goto(f"{web_url}/database", sid, lbl, wait_sec=2.8)
+        tr.click_text("Soil Core Samples", wait_after=2.0)
+        tr.click_text("Land Degradation", wait_after=1.8)
+        # Scroll table body to demonstrate stationary sticky headers & controls
+        tr.smooth_scroll(450, steps=16, delay=0.12)
+        tr.move_to(960, 260, wait_sec=1.2)
+        tr.smooth_scroll(380, steps=14, delay=0.12)
+
+    # ---------------- CHAPTER 5 (MOBILE PHONE STUDIO FRAME!) ----------------
+    elif sid == "5.1":
+        stage_url = f"{PHONE_STAGE_HTML.as_uri()}?url={mobile_url}"
+        tr.goto(stage_url, sid, lbl, wait_sec=2.8)
+        tr.set_phone_callout(
+            "STEP 5.1 • FIELD HOME SCREEN",
+            "Offline-First Daylight Field Interface",
+            "Running natively on Android tablets and smartphones in zero-connectivity rural wards.",
+            [
+                "High-contrast white & forest-green UI readable in direct sunlight",
+                "Live Offline Queue indicator at the top of the screen",
+                "Zero internet required while capturing GPS & photos in the field",
+            ],
+            "OFFLINE READY",
+        )
+        tr.move_to(380, 260, wait_sec=1.2)
+        tr.move_to(380, 420, wait_sec=1.2)
+
+    elif sid == "5.2":
+        tr.ensure_overlay(sid, lbl)
+        tr.set_phone_callout(
+            "STEP 5.2 • UNCCD MODULES (SO1–SO5)",
+            "Five Integrated Field Capture Modules",
+            "Every UNCCD Strategic Objective has its own structured, tap-friendly capture form.",
+            [
+                "SO1: Land Degradation Condition & Land Cover",
+                "SO2: Soil Organic Carbon & Horizon Core Sampling",
+                "SO3–SO5: Pressures, Reclamation Interventions & Drylands",
+            ],
+            "OFFLINE READY",
+        )
+        tr.scroll_phone(320, steps=12)
+        time.sleep(1.4)
+        tr.scroll_phone(-320, steps=12)
+
+    elif sid == "5.3":
+        tr.ensure_overlay(sid, lbl)
+        tr.set_phone_callout(
+            "STEP 5.3 • SO1 LDN ASSESSMENT FORM",
+            "Structured Dropdowns & Ward Capture",
+            "Officers select Province, District, Ward, Land Cover, and Degradation Drivers with zero free-text errors.",
+            [
+                "Tap SO1 Land Degradation Condition on the Android home screen",
+                "Standardized UNCCD land cover & degradation class selectors",
+                "Built-in photo attachment for field verification",
+            ],
+            "OFFLINE READY",
+        )
+        if not tr.click_in_phone("Land Cover & Degradation", wait_after=2.0):
+            tr.click_in_phone("SO1", wait_after=2.0)
+        tr.scroll_phone(340, steps=12)
+
+    elif sid == "5.4":
+        tr.ensure_overlay(sid, lbl)
+        tr.set_phone_callout(
+            "STEP 5.4 • POINT GPS & POLYGON WALK",
+            "Live Geodesic Area (ha) & Perimeter (m)",
+            "Switch seamlessly between single-point GPS lock and walking the boundary of a restoration site.",
+            [
+                "Point GPS mode locks live coordinates with meter accuracy",
+                "Polygon Walk mode traces site perimeters on foot in real time",
+                "Automatically computes closed geodesic area in hectares",
+            ],
+            "GPS LOCKED",
+        )
+        tr.scroll_phone(360, steps=12)
+        tr.click_in_phone("Polygon", wait_after=2.2)
+        tr.scroll_phone(220, steps=10)
+
+    elif sid == "5.5":
+        tr.ensure_overlay(sid, lbl)
+        tr.set_phone_callout(
+            "STEP 5.5 • SO2 SOIL CORE SAMPLING",
+            "Lab Bag Tag & EMA Laboratory Tracking",
+            "Maintains airtight chain-of-custody between physical soil bags and EMA lab carbon analysis.",
+            [
+                "Captures Sample Bag Tag & EMA Laboratory Reference ID",
+                "Logs horizon depth, soil texture, and moisture condition",
+                "Links every physical sample to exact GPS coordinates",
+            ],
+            "OFFLINE READY",
+        )
+        # Go back to mobile home screen & open SO2 Soil
+        if not tr.click_in_phone("Back", wait_after=1.4):
+            stage_url = f"{PHONE_STAGE_HTML.as_uri()}?url={mobile_url}"
+            tr.goto(stage_url, sid, lbl, wait_sec=2.0)
+        if not tr.click_in_phone("SO2", wait_after=2.0):
+            tr.click_in_phone("Soil", wait_after=2.0)
+        tr.scroll_phone(340, steps=12)
+
+    elif sid == "5.6":
+        tr.ensure_overlay(sid, lbl)
+        tr.set_phone_callout(
+            "STEP 5.6 • OFFLINE QUEUE & ONE-TAP SYNC",
+            "Batch Sync to EMA National Platform",
+            "Saved observations remain encrypted on-device until network returns, then sync directly to the web portal.",
+            [
+                "Tap Save Observation to store safely in local offline queue",
+                "Reconnect to 4G or Wi-Fi at district station",
+                "Tap Sync All Pending -> appears immediately in Evidence Registry",
+            ],
+            "4G SYNC READY",
+        )
+        stage_url = f"{PHONE_STAGE_HTML.as_uri()}?url={mobile_url}"
+        tr.goto(stage_url, sid, lbl, wait_sec=2.0)
+        tr.click_in_phone("Sync", wait_after=2.0)
+
+    # ---------------- CHAPTER 6 ----------------
+    elif sid == "6.1":
+        tr.goto(f"{web_url}/evidence/registry", sid, lbl, wait_sec=2.8)
+        tr.move_to(540, 260, wait_sec=1.2)
+        tr.move_to(960, 260, wait_sec=1.2)
+
+    elif sid == "6.2":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(440, steps=14, delay=0.12)
+        tr.move_to(820, 480, wait_sec=1.4)
+        tr.smooth_scroll(-440, steps=10, delay=0.09)
+
+    elif sid == "6.3":
+        tr.goto(f"{web_url}/verification", sid, lbl, wait_sec=2.8)
+        tr.smooth_scroll(380, steps=14, delay=0.12)
+        tr.spotlight_locator(tr.page.get_by_text("Approve", exact=False).first, hold_sec=1.5)
+        tr.spotlight_locator(tr.page.get_by_text("Reject", exact=False).first, hold_sec=1.2)
+
+    # ---------------- CHAPTER 7 ----------------
+    elif sid == "7.1":
+        tr.goto(f"{web_url}/analytics", sid, lbl, wait_sec=3.0)
+        tr.smooth_scroll(460, steps=14, delay=0.12)
+        tr.smooth_scroll(460, steps=14, delay=0.12)
+
+    elif sid == "7.2":
+        tr.goto(f"{web_url}/reporting-desk", sid, lbl, wait_sec=3.0)
+        tr.move_to(620, 320, wait_sec=1.2)
+        tr.smooth_scroll(360, steps=12, delay=0.12)
+
+    elif sid == "7.3":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(460, steps=14, delay=0.12)
+        tr.spotlight_locator(tr.page.get_by_text("Export", exact=False).first, hold_sec=1.6)
+
+    # ---------------- CHAPTER 8 ----------------
+    elif sid == "8.1":
+        tr.goto(f"{web_url}/settings", sid, lbl, wait_sec=2.6)
+        tr.spotlight_locator(tr.page.get_by_text("Account", exact=False).first, hold_sec=1.4)
+
+    elif sid == "8.2":
+        tr.ensure_overlay(sid, lbl)
+        tr.click_text("Profile", wait_after=2.0)
+        tr.click_text("Security", wait_after=2.0)
+        tr.click_text("Notifications", wait_after=2.0)
+
+    elif sid == "8.3":
+        tr.goto(f"{web_url}/admin", sid, lbl, wait_sec=2.8)
+        tr.smooth_scroll(340, steps=12, delay=0.12)
+
+    elif sid == "8.4":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(580, steps=16, delay=0.12)
+        tr.move_to(840, 560, wait_sec=1.5)
+
+    # ---------------- CHAPTER 9 ----------------
+    elif sid == "9.1":
+        tr.goto(f"{web_url}/support", sid, lbl, wait_sec=2.6)
+        tr.smooth_scroll(340, steps=12, delay=0.12)
+        tr.spotlight_locator(tr.page.get_by_role("button", name="Submit", exact=False).first, hold_sec=1.5)
+
+    elif sid == "9.2":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(-360, steps=10, delay=0.08)
+        tr.click_text("Admin Inbox", wait_after=2.2)
+        tr.smooth_scroll(360, steps=12, delay=0.12)
+
+    # ---------------- CHAPTER 10 ----------------
+    elif sid == "10.1":
+        tr.goto(f"{web_url}/mobile-app", sid, lbl, wait_sec=2.6)
+        tr.spotlight_locator(tr.page.get_by_text("Download", exact=False).first, hold_sec=1.8)
+
+    elif sid == "10.2":
+        tr.ensure_overlay(sid, lbl)
+        tr.smooth_scroll(480, steps=14, delay=0.12)
+        tr.smooth_scroll(480, steps=14, delay=0.12)
+
+    # Hold/pace cleanly so video duration matches exact spoken narration
+    pace_until(t0, target_dur, tr, idle_scroll=False)
 
 
 # ---------------------------------------------------------------------------
 # Main Pipeline
 # ---------------------------------------------------------------------------
 
-def capture_title_slides(
-    pw,
-    build_dir: Path,
-    width: int,
-    height: int,
-    total_slides: int = 12,
-) -> List[Path]:
-    slides_dir = build_dir / "slides"
+def capture_title_slides(pw, slides_dir: Path, total_slides: int = 12) -> List[Path]:
     slides_dir.mkdir(parents=True, exist_ok=True)
     browser = pw.chromium.launch(headless=True)
-    page = browser.new_page(viewport={"width": width, "height": height})
+    page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
     paths: List[Path] = []
     file_url = SLIDES_HTML.as_uri()
     for i in range(total_slides):
         out_png = slides_dir / f"slide_{i:02d}.png"
-        page.goto(f"{file_url}?slide={i}&capture=1", wait_until="load")
-        time.sleep(0.25)
-        page.screenshot(path=str(out_png), full_page=False)
+        if not out_png.exists():
+            page.goto(f"{file_url}?slide={i}&capture=1", wait_until="load")
+            time.sleep(0.25)
+            page.screenshot(path=str(out_png), full_page=False)
         paths.append(out_png)
     browser.close()
     return paths
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate narrated EMA LDN walkthrough MP4 video.")
-    parser.add_argument("--mode", choices=["executive", "full"], default="executive",
-                        help="'executive' (~5-6 min all-chapter cut) or 'full' (~20-30 min deep training cut)")
-    parser.add_argument("--voice", default="en-ZA-LukeNeural",
-                        help="Edge-TTS neural voice (e.g., en-ZA-LukeNeural, en-GB-RyanNeural)")
-    parser.add_argument("--rate", default="-4%",
-                        help="Speech rate adjustment (e.g., -4%% for measured institutional pacing)")
-    parser.add_argument("--fullhd", action="store_true", help="Render at 1920x1080 instead of 1280x720")
-    parser.add_argument("--web-url", default="http://localhost:3001", help="Running Next.js web app URL")
-    parser.add_argument("--mobile-url", default="http://localhost:5173", help="Running Mobile Vite app URL")
-    parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="Final MP4 output path")
-    parser.add_argument("--chapters", default="", help="Optional comma-separated subset of chapters e.g. 1,2,3")
+    parser = argparse.ArgumentParser(description="Studio-grade 1080p EMA LDN Training Video Generator.")
+    parser.add_argument("--voice", default="en-US-AndrewMultilingualNeural",
+                        help="Natural HD neural voice (default: en-US-AndrewMultilingualNeural)")
+    parser.add_argument("--rate", default="+0%", help="Speech rate (default: +0% natural cadence)")
+    parser.add_argument("--web-url", default="http://localhost:3001", help="Web app URL")
+    parser.add_argument("--mobile-url", default="http://localhost:5173", help="Mobile Vite app URL")
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="Final 1080p MP4 output path")
+    parser.add_argument("--chapters", default="", help="Optional comma-separated chapter subset e.g. 1,5")
+    parser.add_argument("--resume", action="store_true", help="Reuse already-rendered sub-step MP4 clips")
     args = parser.parse_args()
 
-    width, height = (1920, 1080) if args.fullhd else (1280, 720)
     output_path = Path(args.output).resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    build_dir = DEFAULT_BUILD_DIR / args.mode
-    if build_dir.exists():
-        shutil.rmtree(build_dir, ignore_errors=True)
-    build_dir.mkdir(parents=True, exist_ok=True)
 
-    selected_chapters = CHAPTERS
+    build_dir = BUILD_ROOT
+    if not args.resume and build_dir.exists():
+        shutil.rmtree(build_dir, ignore_errors=True)
+    slides_dir = build_dir / "slides"
+    audio_dir = build_dir / "audio"
+    clips_dir = build_dir / "clips"
+    frames_root = build_dir / "frames"
+    for d in (slides_dir, audio_dir, clips_dir, frames_root):
+        d.mkdir(parents=True, exist_ok=True)
+
+    selected: List[ChapterCurriculum] = CURRICULUM
     if args.chapters.strip():
         wanted = {int(x.strip()) for x in args.chapters.split(",") if x.strip()}
-        selected_chapters = [c for c in CHAPTERS if c.index in wanted]
+        selected = [c for c in CURRICULUM if c.index in wanted]
 
-    print(f"=== EMA Zimbabwe LDN Walkthrough Video Generator ===")
-    print(f"Mode:       {args.mode}")
-    print(f"Resolution: {width}x{height} @ 30fps")
+    total_substeps = sum(len(c.substeps) for c in selected)
+    print("=== EMA Zimbabwe LDN — Studio 1080p Training Video Generator ===")
+    print(f"Resolution: {WIDTH}x{HEIGHT} Full HD (CDP q=96 -> H.264 High crf 15)")
     print(f"Voice:      {args.voice} (rate {args.rate})")
-    print(f"Chapters:   {[c.index for c in selected_chapters]}")
+    print(f"Chapters:   {[c.index for c in selected]} ({total_substeps} synchronized sub-steps)")
     print(f"Output:     {output_path}\n")
 
     segments: List[Path] = []
-    audio_dir = build_dir / "audio"
-    clips_dir = build_dir / "clips"
-    raw_dir = build_dir / "raw_video"
-    for d in (audio_dir, clips_dir, raw_dir):
-        d.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as pw:
-        print("[1/4] Rendering EMA chapter title slides...")
-        slide_pngs = capture_title_slides(pw, build_dir, width, height, total_slides=12)
+        print("[1/4] Rendering 1080p EMA chapter title slides...")
+        slide_pngs = capture_title_slides(pw, slides_dir, total_slides=12)
 
-        # --- Intro Slide ---
-        print("[2/4] Generating Intro title card & voiceover...")
+        # --- Intro ---
+        print("[2/4] Generating Intro slide & voiceover...")
         intro_mp3 = audio_dir / "00_intro.mp3"
-        synthesize_tts(INTRO_NARRATION[args.mode], intro_mp3, args.voice, args.rate)
         intro_mp4 = clips_dir / "00_intro.mp4"
-        intro_dur = build_slide_clip(slide_pngs[0], intro_mp3, intro_mp4, width, height, pad_seconds=0.8)
+        if not (args.resume and intro_mp4.exists()):
+            synthesize_tts(INTRO_TEXT, intro_mp3, args.voice, args.rate)
+            d = build_slide_clip(slide_pngs[0], intro_mp3, intro_mp4, pad_seconds=0.8)
+            print(f"      Intro ready ({d:.1f}s)")
         segments.append(intro_mp4)
-        print(f"      Intro clip ready ({intro_dur:.1f}s)")
 
-        # --- Chapters ---
-        print("[3/4] Recording live chapters & synthesizing narration...")
+        # --- Live Chapters ---
+        print("[3/4] Recording synchronized 1080p chapters with cursor highlights...")
         browser = pw.chromium.launch(headless=True)
+        context = browser.new_context(
+            viewport={"width": WIDTH, "height": HEIGHT},
+            device_scale_factor=1,
+        )
+        page = context.new_page()
+        ensure_signed_in(page, args.web_url)
+        tr = TrainingDirector(page)
 
-        for ch in selected_chapters:
-            print(f"\n  --- Chapter {ch.index:02d}: {ch.title_announcement} ---")
-
-            # A. Chapter Title Card
+        for ch in selected:
+            print(f"\n  === Chapter {ch.index:02d}: {ch.title_announcement} ===")
             ch_title_mp3 = audio_dir / f"ch{ch.index:02d}_title.mp3"
-            synthesize_tts(ch.title_announcement, ch_title_mp3, args.voice, args.rate)
             ch_title_mp4 = clips_dir / f"ch{ch.index:02d}_title.mp4"
-            t_dur = build_slide_clip(slide_pngs[ch.slide_index], ch_title_mp3, ch_title_mp4, width, height, pad_seconds=0.7)
+            if not (args.resume and ch_title_mp4.exists()):
+                synthesize_tts(ch.title_announcement, ch_title_mp3, args.voice, args.rate)
+                td = build_slide_clip(slide_pngs[ch.slide_index], ch_title_mp3, ch_title_mp4, pad_seconds=0.65)
+                print(f"    Title card ({td:.1f}s)")
             segments.append(ch_title_mp4)
-            print(f"      Title card ready ({t_dur:.1f}s)")
 
-            # B. Chapter Narration Audio
-            narration = ch.narration_full if args.mode == "full" else ch.narration_executive
-            ch_demo_mp3 = audio_dir / f"ch{ch.index:02d}_demo.mp3"
-            audio_dur = synthesize_tts(narration, ch_demo_mp3, args.voice, args.rate)
-            print(f"      Narration synthesized ({audio_dur:.1f}s)")
+            for sub in ch.substeps:
+                safe_id = sub.step_id.replace(".", "_")
+                sub_mp3 = audio_dir / f"step_{safe_id}.mp3"
+                sub_mp4 = clips_dir / f"step_{safe_id}.mp4"
+                if args.resume and sub_mp4.exists():
+                    print(f"    [Skip/Resume] Step {sub.step_id}: {sub.label}")
+                    segments.append(sub_mp4)
+                    continue
 
-            # C. Live Browser Recording
-            ch_raw_dir = raw_dir / f"ch{ch.index:02d}"
-            ch_raw_dir.mkdir(parents=True, exist_ok=True)
-            context = browser.new_context(
-                viewport={"width": width, "height": height},
-                record_video_dir=str(ch_raw_dir),
-                record_video_size={"width": width, "height": height},
-                device_scale_factor=1,
-            )
-            page = context.new_page()
+                a_dur = synthesize_tts(sub.narration, sub_mp3, args.voice, args.rate)
+                print(f"    Recording Step {sub.step_id} ({a_dur:.1f}s): {sub.label}")
 
-            if not ch.is_mobile:
-                ensure_signed_in(page, args.web_url)
+                rec = CDPScreenRecorder(page, frames_root / f"step_{safe_id}")
+                rec.start()
+                execute_substep(sub, tr, args.web_url, args.mobile_url, a_dur + 0.5)
+                c_dur = rec.stop_and_encode(sub_mp3, sub_mp4, pad_seconds=0.55)
+                segments.append(sub_mp4)
+                print(f"      -> Encoded 1080p clip ({c_dur:.1f}s)")
 
-            run_chapter_choreography(ch.index, page, args.web_url, args.mobile_url, audio_dur + 0.8)
-
-            video_obj = page.video
-            context.close()
-            raw_webm = Path(video_obj.path())
-
-            # D. Merge Video + Voiceover
-            ch_demo_mp4 = clips_dir / f"ch{ch.index:02d}_demo.mp4"
-            d_dur = merge_demo_clip(raw_webm, ch_demo_mp3, ch_demo_mp4, width, height, pad_seconds=0.8)
-            segments.append(ch_demo_mp4)
-            print(f"      Live demo clip merged ({d_dur:.1f}s)")
-
+        context.close()
         browser.close()
 
-        # --- Outro Slide ---
-        print("\n[4/4] Generating Outro & stitching final MP4...")
+        # --- Outro ---
+        print("\n[4/4] Generating Outro & stitching final 1080p master...")
         outro_mp3 = audio_dir / "99_outro.mp3"
-        synthesize_tts(OUTRO_NARRATION[args.mode], outro_mp3, args.voice, args.rate)
         outro_mp4 = clips_dir / "99_outro.mp4"
-        outro_dur = build_slide_clip(slide_pngs[11], outro_mp3, outro_mp4, width, height, pad_seconds=1.2)
+        if not (args.resume and outro_mp4.exists()):
+            synthesize_tts(OUTRO_TEXT, outro_mp3, args.voice, args.rate)
+            od = build_slide_clip(slide_pngs[11], outro_mp3, outro_mp4, pad_seconds=1.2)
+            print(f"      Outro ready ({od:.1f}s)")
         segments.append(outro_mp4)
-        print(f"      Outro clip ready ({outro_dur:.1f}s)")
 
-    # Concatenate all normalized segments
     concat_file = build_dir / "concat.txt"
-    concat_lines = [f"file '{seg.resolve().as_posix()}'" for seg in segments]
-    concat_file.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
+    concat_file.write_text(
+        "\n".join(f"file '{seg.resolve().as_posix()}'" for seg in segments) + "\n",
+        encoding="utf-8",
+    )
 
     run_cmd([
         "ffmpeg", "-y",
@@ -825,7 +1114,7 @@ def main() -> None:
     size_mb = output_path.stat().st_size / (1024 * 1024)
     mins = int(final_dur // 60)
     secs = int(final_dur % 60)
-    print(f"\nSUCCESS! Walkthrough video rendered:")
+    print(f"\nSUCCESS! 1080p Training Master rendered:")
     print(f"  Path:     {output_path}")
     print(f"  Duration: {mins:02d}:{secs:02d} ({final_dur:.1f}s)")
     print(f"  Size:     {size_mb:.2f} MB")
