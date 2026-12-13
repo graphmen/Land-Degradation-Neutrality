@@ -215,6 +215,14 @@ export default function App() {
           setShowWelcome(false);
           setActiveTab("home");
         }}
+        onOpenModule={(moduleId) => {
+          setShowWelcome(false);
+          setActiveTab(moduleId);
+        }}
+        onOpenQueue={() => {
+          setShowWelcome(false);
+          setActiveTab("queue");
+        }}
         onOpenProfile={() => {
           setShowWelcome(false);
           setActiveTab("profile");
@@ -706,7 +714,7 @@ export default function App() {
                     position: "absolute",
                     top: 5,
                     right: "18%",
-                    background: "#b45309",
+                    background: "#133a27",
                     color: "#ffffff",
                     fontSize: 9,
                     fontWeight: 700,
