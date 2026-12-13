@@ -11,14 +11,23 @@ export type EmaRole =
 
 export type ReportingPeriodOption = "2020-2023" | "2000-2015" | "2022-2025";
 
+export type AccountStatus = "active" | "pending" | "suspended" | "rejected";
+
 export type SessionUser = {
   id: string;
   email: string;
   full_name: string;
   role: EmaRole;
+  status?: AccountStatus;
   station: string;
   province: string;
+  district?: string;
+  team_id?: string;
+  phone?: string;
   active: boolean;
+  registration_notes?: string;
+  approved_by?: string | null;
+  approved_at?: string | null;
   created_at: string;
   last_login_at: string | null;
 };

@@ -7,35 +7,37 @@ type ModFile = {
   edits: Record<string, Record<string, unknown>>;
 };
 
-const paths = {
-  ldn: {
-    mod: path.join(process.cwd(), "public", "ldn-modifications.json"),
-    data: path.join(process.cwd(), "public", "ldn-data.json"),
-  },
-  soil: {
-    mod: path.join(process.cwd(), "public", "soil-modifications.json"),
-    data: path.join(process.cwd(), "public", "soil-data.json"),
-  },
-  drylands: {
-    mod: path.join(process.cwd(), "public", "drylands-modifications.json"),
-    data: path.join(process.cwd(), "public", "drylands-data.json"),
-  },
-};
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const VERCEL_MOD_DIR = path.join("/tmp", "ema-local-mods");
+
+function getModPath(kind: "ldn" | "soil" | "drylands") {
+  const filename = `${kind}-modifications.json`;
+  return IS_VERCEL
+    ? path.join(VERCEL_MOD_DIR, filename)
+    : path.join(process.cwd(), "public", filename);
+}
+
+function getDataPath(kind: "ldn" | "soil" | "drylands") {
+  return path.join(process.cwd(), "public", `${kind}-data.json`);
+}
 
 async function loadMod(modPath: string): Promise<ModFile> {
   try {
     const data = await fs.readFile(modPath, "utf-8");
-    return JSON.parse(data);
+    return JSON.parse(data) as ModFile;
   } catch {
     return { additions: [], deletions: [], edits: {} };
   }
 }
 
 async function saveMod(modPath: string, mod: ModFile) {
+  await fs.mkdir(path.dirname(modPath), { recursive: true });
   await fs.writeFile(modPath, JSON.stringify(mod, null, 2), "utf-8");
 }
 
 async function syncDataFile(dataPath: string, mod: ModFile) {
+  // Never attempt to write into Vercel's read-only public/ directory
+  if (IS_VERCEL) return;
   try {
     const rawData = await fs.readFile(dataPath, "utf-8");
     const json = JSON.parse(rawData);
@@ -72,24 +74,30 @@ async function syncDataFile(dataPath: string, mod: ModFile) {
 }
 
 export async function appendLocalRecords(
-  kind: keyof typeof paths,
+  kind: "ldn" | "soil" | "drylands",
   records: Record<string, unknown> | Record<string, unknown>[]
 ) {
   const list = Array.isArray(records) ? records : [records];
-  const { mod: modPath, data: dataPath } = paths[kind];
-  const mod = await loadMod(modPath);
-  mod.additions.push(...list);
-  await saveMod(modPath, mod);
-  await syncDataFile(dataPath, mod);
+  const modPath = getModPath(kind);
+  const dataPath = getDataPath(kind);
+  try {
+    const mod = await loadMod(modPath);
+    mod.additions.push(...list);
+    await saveMod(modPath, mod);
+    await syncDataFile(dataPath, mod);
+  } catch (err) {
+    console.warn(`appendLocalRecords(${kind}) warning:`, err instanceof Error ? err.message : err);
+  }
 }
 
 /** Patch a record in the local modification ledger (Supabase sync is Phase 2). */
 export async function patchLocalRecord(
-  kind: keyof typeof paths,
+  kind: "ldn" | "soil" | "drylands",
   recordId: string,
   fields: Record<string, unknown>
 ) {
-  const { mod: modPath, data: dataPath } = paths[kind];
+  const modPath = getModPath(kind);
+  const dataPath = getDataPath(kind);
   const mod = await loadMod(modPath);
   const id = String(recordId);
 
@@ -101,7 +109,6 @@ export async function patchLocalRecord(
   } else {
     mod.edits[id] = { ...(mod.edits[id] || {}), ...fields };
   }
-
   await saveMod(modPath, mod);
   await syncDataFile(dataPath, mod);
 }

@@ -2,12 +2,16 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
   appendAccessLog,
+  deleteUserById,
+  getAuthStorageMode,
   getSessionUser,
   hashPassword,
   loadUsers,
   saveUsers,
   toPublicUser,
+  type AccountStatus,
   type EmaRole,
+  type StoredUser,
 } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +24,10 @@ const VALID_ROLES: EmaRole[] = [
   "public_donor",
 ];
 
-async function requireAdmin() {
-  const session = await getSessionUser();
+const VALID_STATUSES: AccountStatus[] = ["active", "pending", "suspended", "rejected"];
+
+async function requireAdmin(req: Request) {
+  const session = await getSessionUser(req);
   if (!session) {
     return { error: NextResponse.json({ error: "Authentication required." }, { status: 401 }) };
   }
@@ -36,15 +42,21 @@ async function requireAdmin() {
   return { session };
 }
 
-export async function GET() {
-  const gate = await requireAdmin();
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req);
   if (gate.error) return gate.error;
   const users = await loadUsers();
-  return NextResponse.json({ count: users.length, users: users.map(toPublicUser) });
+  const pendingCount = users.filter((u) => u.status === "pending").length;
+  return NextResponse.json({
+    count: users.length,
+    pending_count: pendingCount,
+    storage_mode: getAuthStorageMode(),
+    users: users.map(toPublicUser),
+  });
 }
 
 export async function POST(req: Request) {
-  const gate = await requireAdmin();
+  const gate = await requireAdmin(req);
   if (gate.error) return gate.error;
 
   try {
@@ -54,6 +66,9 @@ export async function POST(req: Request) {
     const role = String(body.role ?? "district_verifier") as EmaRole;
     const station = String(body.station ?? "EMA Zimbabwe").trim();
     const province = String(body.province ?? "Harare").trim();
+    const district = String(body.district ?? "").trim();
+    const teamId = String(body.team_id ?? "").trim();
+    const phone = String(body.phone ?? "").trim();
     const password = String(body.password ?? "");
 
     if (!email || !fullName || password.length < 8) {
@@ -74,27 +89,35 @@ export async function POST(req: Request) {
       );
     }
 
-    const created = {
+    const now = new Date().toISOString();
+    const created: StoredUser = {
       id: `usr-${crypto.randomBytes(4).toString("hex")}`,
       email,
       full_name: fullName,
       role,
+      status: "active",
       station,
       province,
+      district,
+      team_id: teamId,
+      phone,
       active: true,
       password_hash: hashPassword(password),
-      created_at: new Date().toISOString(),
+      registration_notes: "Provisioned directly by ICT Administrator",
+      approved_by: gate.session.email,
+      approved_at: now,
+      created_at: now,
       last_login_at: null,
     };
 
-    users.push(created);
+    users.unshift(created);
     await saveUsers(users);
     await appendAccessLog({
       action: "user_created",
       actor_email: gate.session.email,
       actor_role: gate.session.role,
       target: email,
-      detail: `Created ${fullName} (${role}) at ${station}`,
+      detail: `Provisioned ${fullName} (${role}) at ${station} (${province})`,
     });
 
     return NextResponse.json({ success: true, user: toPublicUser(created) }, { status: 201 });
@@ -107,7 +130,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const gate = await requireAdmin();
+  const gate = await requireAdmin(req);
   if (gate.error) return gate.error;
 
   try {
@@ -123,6 +146,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
 
+    const prevStatus = target.status;
     const changes: string[] = [];
 
     if (typeof body.full_name === "string" && body.full_name.trim()) {
@@ -137,6 +161,18 @@ export async function PATCH(req: Request) {
       target.province = body.province.trim();
       changes.push("province");
     }
+    if (typeof body.district === "string") {
+      target.district = body.district.trim();
+      changes.push("district");
+    }
+    if (typeof body.team_id === "string") {
+      target.team_id = body.team_id.trim();
+      changes.push("team_id");
+    }
+    if (typeof body.phone === "string") {
+      target.phone = body.phone.trim();
+      changes.push("phone");
+    }
     if (typeof body.role === "string" && VALID_ROLES.includes(body.role as EmaRole)) {
       if (target.id === gate.session.id && body.role !== "ict_dba") {
         return NextResponse.json(
@@ -147,37 +183,59 @@ export async function PATCH(req: Request) {
       target.role = body.role as EmaRole;
       changes.push(`role=${body.role}`);
     }
-    if (typeof body.active === "boolean") {
+
+    // Handle explicit status transitions (approve / reject / suspend / activate)
+    if (typeof body.status === "string" && VALID_STATUSES.includes(body.status as AccountStatus)) {
+      const nextStatus = body.status as AccountStatus;
+      if (target.id === gate.session.id && nextStatus !== "active") {
+        return NextResponse.json(
+          { error: "Cannot suspend or deactivate your own active session." },
+          { status: 400 }
+        );
+      }
+      target.status = nextStatus;
+      target.active = nextStatus === "active";
+      if (nextStatus === "active" && prevStatus === "pending") {
+        target.approved_by = gate.session.email;
+        target.approved_at = new Date().toISOString();
+      }
+      changes.push(`status=${nextStatus}`);
+    } else if (typeof body.active === "boolean") {
       if (target.id === gate.session.id && !body.active) {
         return NextResponse.json(
-          { error: "Cannot suspend your own active session." },
+          { error: "Cannot suspend your own active administrator account." },
           { status: 400 }
         );
       }
       target.active = body.active;
-      changes.push(`active=${body.active}`);
+      target.status = body.active ? "active" : "suspended";
+      changes.push(body.active ? "activated" : "suspended");
     }
+
+    let isPasswordReset = false;
     if (typeof body.reset_password === "string" && body.reset_password.length >= 8) {
       target.password_hash = hashPassword(body.reset_password);
-      await appendAccessLog({
-        action: "password_reset",
-        actor_email: gate.session.email,
-        actor_role: gate.session.role,
-        target: target.email,
-        detail: "Administrator reset officer password",
-      });
+      changes.push("password_reset");
+      isPasswordReset = true;
     }
 
     await saveUsers(users);
-    if (changes.length > 0) {
-      await appendAccessLog({
-        action: "user_updated",
-        actor_email: gate.session.email,
-        actor_role: gate.session.role,
-        target: target.email,
-        detail: `Updated: ${changes.join(", ")}`,
-      });
-    }
+
+    const auditAction = isPasswordReset
+      ? "password_reset"
+      : prevStatus === "pending" && target.status === "active"
+        ? "user_approved"
+        : prevStatus === "pending" && target.status === "rejected"
+          ? "user_rejected"
+          : "user_updated";
+
+    await appendAccessLog({
+      action: auditAction,
+      actor_email: gate.session.email,
+      actor_role: gate.session.role,
+      target: target.email,
+      detail: changes.length ? `Updated ${changes.join(", ")}` : "Account updated",
+    });
 
     return NextResponse.json({ success: true, user: toPublicUser(target) });
   } catch (e: unknown) {
@@ -189,32 +247,36 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const gate = await requireAdmin();
+  const gate = await requireAdmin(req);
   if (gate.error) return gate.error;
 
   const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
+  const id = searchParams.get("id") ?? "";
   if (!id) {
-    return NextResponse.json({ error: "id parameter required." }, { status: 400 });
+    return NextResponse.json({ error: "User id is required." }, { status: 400 });
   }
   if (id === gate.session.id) {
-    return NextResponse.json({ error: "Cannot delete your own active account." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Cannot delete your own active administrator account." },
+      { status: 400 }
+    );
   }
 
   const users = await loadUsers();
-  const target = users.find((u) => u.id === id);
-  if (!target) {
+  const idx = users.findIndex((u) => u.id === id);
+  if (idx === -1) {
     return NextResponse.json({ error: "User not found." }, { status: 404 });
   }
 
-  const remaining = users.filter((u) => u.id !== id);
-  await saveUsers(remaining);
+  const [removed] = users.splice(idx, 1);
+  await saveUsers(users);
+  await deleteUserById(id);
   await appendAccessLog({
     action: "user_deleted",
     actor_email: gate.session.email,
     actor_role: gate.session.role,
-    target: target.email,
-    detail: `Removed account ${target.full_name}`,
+    target: removed.email,
+    detail: `Removed account ${removed.full_name} (${removed.role})`,
   });
 
   return NextResponse.json({ success: true });

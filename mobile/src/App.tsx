@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Home,
   RefreshCw,
-  Save,
   ShieldCheck,
   Trash2,
   Trees,
@@ -23,7 +22,7 @@ import PressureForm from "./components/PressureForm";
 import InterventionForm from "./components/InterventionForm";
 import DraftQueue from "./components/DraftQueue";
 import WelcomeScreen from "./components/WelcomeScreen";
-import MobilePickList from "./components/MobilePickList";
+import MobileAccountPanel from "./components/MobileAccountPanel";
 import ModuleGlyph from "./components/ModuleGlyphs";
 import { getDrylandsDrafts, getLdnDrafts, getSoilDrafts } from "./lib/db";
 import {
@@ -37,10 +36,9 @@ import {
   type UniversalSubmission,
 } from "./lib/submission-envelope";
 import {
+  DEFAULT_API_BASE_URL,
   EMPTY_PROFILE,
-  ZIMBABWE_PROVINCE_DISTRICTS,
   loadEnumeratorProfile,
-  saveEnumeratorProfile,
   type EnumeratorProfile,
 } from "./lib/enumerator-profile";
 
@@ -54,7 +52,6 @@ type ToastState = {
 export default function App() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>("home");
-  const [testingConn, setTestingConn] = useState(false);
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -70,7 +67,6 @@ export default function App() {
   } | null>(null);
 
   const [profile, setProfile] = useState<EnumeratorProfile>(EMPTY_PROFILE);
-  const [profileSaved, setProfileSaved] = useState(false);
 
   const showToast = (type: "success" | "error", message: string) => {
     setToast({ type, message });
@@ -126,15 +122,20 @@ export default function App() {
       return;
     }
     setSyncingModular(true);
-    const baseUrl = (profile.apiBaseUrl || "http://localhost:3001").replace(/\/$/, "");
+    const baseUrl = (profile.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/$/, "");
     let ok = 0;
     let fail = 0;
+
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (profile.authToken) {
+      headers.Authorization = `Bearer ${profile.authToken}`;
+    }
 
     for (const sub of pending) {
       try {
         const res = await fetch(`${baseUrl}/api/submit/modular`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(sub),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -165,33 +166,6 @@ export default function App() {
           ? "so1_soil_soc"
           : "drylands_ilup"
     );
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await saveEnumeratorProfile(profile);
-    setProfileSaved(true);
-    showToast("success", "Officer profile saved.");
-    window.setTimeout(() => setProfileSaved(false), 2500);
-  };
-
-  const handleTestConnection = async () => {
-    const baseUrl = (profile.apiBaseUrl || "").trim().replace(/\/$/, "");
-    if (!baseUrl) {
-      showToast("error", "Enter the EMA Platform Server URL first.");
-      return;
-    }
-    setTestingConn(true);
-    try {
-      const res = await fetch(`${baseUrl}/api/submit/modular`, { method: "GET" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      showToast("success", `Connected to EMA server (${baseUrl}). Ready to sync.`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Network unreachable";
-      showToast("error", `Cannot reach ${baseUrl} (${msg}). Enter your live HTTPS portal URL.`);
-    } finally {
-      setTestingConn(false);
-    }
   };
 
   if (showWelcome) {
@@ -534,6 +508,7 @@ export default function App() {
 
             <DraftQueue
               apiBaseUrl={profile.apiBaseUrl}
+              authToken={profile.authToken}
               onSuccess={(m) => {
                 showToast("success", m);
                 refreshQueueCounts();
@@ -544,93 +519,14 @@ export default function App() {
           </div>
         )}
 
-        {/* OFFICER PROFILE & SETTINGS */}
+        {/* OFFICER ACCOUNT, SIGN IN, REGISTRATION & SERVER */}
         {activeTab === "profile" && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="mobile-card"
-            style={{ maxWidth: 560, margin: "0 auto", padding: 16 }}
-          >
-            <h2 style={{ fontSize: 16, marginBottom: 4 }}>Officer Profile &amp; Server</h2>
-            <p className="card-desc">
-              Stored on this device and pre-filled automatically on new forms.
-            </p>
-
-            <div className="form-group">
-              <label className="form-label">Officer Full Name</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. T. Moyo"
-                value={profile.enumeratorName}
-                onChange={(e) => setProfile({ ...profile, enumeratorName: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Field Team ID</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. EMA-MAN-02"
-                value={profile.team}
-                onChange={(e) => setProfile({ ...profile, team: e.target.value })}
-              />
-            </div>
-
-            <MobilePickList
-              label="Default Province"
-              value={profile.province}
-              options={Object.keys(ZIMBABWE_PROVINCE_DISTRICTS)}
-              placeholder="Select province..."
-              onChange={(val) => setProfile({ ...profile, province: val, district: "" })}
-            />
-
-            <MobilePickList
-              label="Default District"
-              value={profile.district}
-              options={ZIMBABWE_PROVINCE_DISTRICTS[profile.province] ?? []}
-              placeholder={profile.province ? "Select district..." : "Select province first"}
-              disabled={!profile.province}
-              onChange={(val) => setProfile({ ...profile, district: val })}
-            />
-
-            <div className="form-group">
-              <label className="form-label">Default Ward (Optional)</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. Ward 8"
-                value={profile.ward}
-                onChange={(e) => setProfile({ ...profile, ward: e.target.value })}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">EMA National Server URL (HTTPS)</label>
-              <input
-                type="url"
-                className="form-input"
-                placeholder="https://your-ldn-portal.vercel.app"
-                value={profile.apiBaseUrl}
-                onChange={(e) => setProfile({ ...profile, apiBaseUrl: e.target.value })}
-              />
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ marginTop: 6 }}
-                disabled={testingConn}
-                onClick={handleTestConnection}
-              >
-                {testingConn ? "Testing Connection..." : "Test Server Connection"}
-              </button>
-            </div>
-
-            <button type="submit" className="btn-primary">
-              <Save size={15} />
-              {profileSaved ? "Profile Saved" : "Save Profile"}
-            </button>
-          </form>
+          <MobileAccountPanel
+            profile={profile}
+            onProfileChange={setProfile}
+            onSuccess={(m) => showToast("success", m)}
+            onError={(m) => showToast("error", m)}
+          />
         )}
       </main>
 

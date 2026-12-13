@@ -3,8 +3,8 @@ import { getSessionUser, listAccessLog } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const session = await getSessionUser();
+export async function GET(req: Request) {
+  const session = await getSessionUser(req);
   if (!session) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }

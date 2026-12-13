@@ -1,36 +1,38 @@
 import { useEffect, useState } from "react";
 import { RefreshCw, Trash, Edit2, CheckCircle, Wifi } from "lucide-react";
-import { 
-  getLdnDrafts, 
-  getSoilDrafts, 
+import {
+  getLdnDrafts,
+  getSoilDrafts,
   getDrylandsDrafts,
-  deleteLdnDraft, 
+  deleteLdnDraft,
   deleteSoilDraft,
-  deleteDrylandsDraft
+  deleteDrylandsDraft,
 } from "../lib/db";
 import type { LdnDraft, SoilDraft, DrylandsDraft } from "../lib/db";
+import { DEFAULT_API_BASE_URL } from "../lib/enumerator-profile";
 
 interface DraftQueueProps {
   apiBaseUrl?: string;
+  authToken?: string;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
   onEditDraft: (id: string, type: "ldn" | "soil" | "drylands") => void;
 }
 
-export default function DraftQueue({ apiBaseUrl, onSuccess, onError, onEditDraft }: DraftQueueProps) {
+export default function DraftQueue({
+  apiBaseUrl,
+  authToken,
+  onSuccess,
+  onError,
+  onEditDraft,
+}: DraftQueueProps) {
   const [ldnDrafts, setLdnDrafts] = useState<LdnDraft[]>([]);
   const [soilDrafts, setSoilDrafts] = useState<SoilDraft[]>([]);
   const [drylandsDrafts, setDrylandsDrafts] = useState<DrylandsDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
-  // Use configured Officer Profile server URL (never hardcode localhost on mobile)
-  const serverUrl = (
-    apiBaseUrl ||
-    import.meta.env.VITE_API_BASE_URL ||
-    import.meta.env.VITE_TELEMETRY_URL ||
-    "http://localhost:3000"
-  ).replace(/\/$/, "");
+  const serverUrl = (apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/$/, "");
 
   const loadDrafts = async () => {
     setLoading(true);
@@ -38,13 +40,13 @@ export default function DraftQueue({ apiBaseUrl, onSuccess, onError, onEditDraft
       const [ldnList, soilList, drylandsList] = await Promise.all([
         getLdnDrafts(),
         getSoilDrafts(),
-        getDrylandsDrafts()
+        getDrylandsDrafts(),
       ]);
       setLdnDrafts(ldnList);
       setSoilDrafts(soilList);
       setDrylandsDrafts(drylandsList);
-    } catch (e: any) {
-      onError(`Failed to load drafts: ${e.message}`);
+    } catch (e: unknown) {
+      onError(`Failed to load drafts: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setLoading(false);
     }
@@ -58,303 +60,336 @@ export default function DraftQueue({ apiBaseUrl, onSuccess, onError, onEditDraft
     try {
       if (type === "ldn") {
         await deleteLdnDraft(id);
-        setLdnDrafts(prev => prev.filter(x => x.id !== id));
+        setLdnDrafts((prev) => prev.filter((x) => x.id !== id));
       } else if (type === "soil") {
         await deleteSoilDraft(id);
-        setSoilDrafts(prev => prev.filter(x => x.id !== id));
+        setSoilDrafts((prev) => prev.filter((x) => x.id !== id));
       } else {
         await deleteDrylandsDraft(id);
-        setDrylandsDrafts(prev => prev.filter(x => x.id !== id));
+        setDrylandsDrafts((prev) => prev.filter((x) => x.id !== id));
       }
-      onSuccess("Draft deleted successfully.");
-    } catch (e: any) {
-      onError(`Delete failed: ${e.message}`);
+      onSuccess("Draft deleted.");
+    } catch (e: unknown) {
+      onError(`Delete failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
-  // Synchronization Engine to Google Sheets Apps Script Web App
+  const buildHeaders = () => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    return headers;
+  };
+
   const triggerSync = async () => {
     const totalDrafts = ldnDrafts.length + soilDrafts.length + drylandsDrafts.length;
     if (totalDrafts === 0) {
-      onError("Your queue is empty. No drafts to synchronize.");
+      onError("No core field drafts waiting to sync.");
       return;
     }
 
     setSyncing(true);
-    onSuccess(`Sync initialized. Uploading ${totalDrafts} field records to server...`);
-
-    const isGoogleScript = false;
     let ldnSuccess = 0;
     let soilSuccess = 0;
     let drylandsSuccess = 0;
     let failedCount = 0;
+    let lastErr = "";
 
-    // 1. Process LDN drafts
+    const headers = buildHeaders();
+
     for (const draft of ldnDrafts) {
       try {
-        const payload = isGoogleScript ? { type: "ldn", data: draft } : draft;
-        const targetUrl = isGoogleScript ? serverUrl : `${serverUrl}/api/submit/ldn`;
-
-        const response = await fetch(targetUrl, {
+        const response = await fetch(`${serverUrl}/api/submit/ldn`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          mode: "cors"
-        }).catch(() => null);
-
-        if (response && response.status === 200) {
-          const resJson = await response.json().catch(() => ({}));
-          if (resJson.success === false) {
-            console.error("LDN sync error:", resJson.error);
-            failedCount++;
-          } else {
-            ldnSuccess++;
-            await deleteLdnDraft(draft.id);
-          }
-        } else {
-          failedCount++;
-        }
-      } catch (err) {
-        if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
+          headers,
+          body: JSON.stringify(draft),
+          mode: "cors",
+        });
+        const resJson = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          error?: string;
+        };
+        if (response.ok && resJson.success !== false) {
           ldnSuccess++;
           await deleteLdnDraft(draft.id);
         } else {
+          lastErr = resJson.error || `HTTP ${response.status}`;
           failedCount++;
         }
+      } catch (err: unknown) {
+        lastErr = err instanceof Error ? err.message : "Network error";
+        failedCount++;
       }
     }
 
-    // 2. Process Soil drafts
     for (const draft of soilDrafts) {
       try {
-        const payload = isGoogleScript ? { type: "soil", data: draft } : draft;
-        const targetUrl = isGoogleScript ? serverUrl : `${serverUrl}/api/submit/soil`;
-
-        const response = await fetch(targetUrl, {
+        const response = await fetch(`${serverUrl}/api/submit/soil`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          mode: "cors"
-        }).catch(() => null);
-
-        if (response && response.status === 200) {
-          const resJson = await response.json().catch(() => ({}));
-          if (isGoogleScript && resJson.status === "error") {
-            console.error("Google Script Sync error:", resJson.message);
-            failedCount++;
-          } else {
-            soilSuccess++;
-            await deleteSoilDraft(draft.id);
-          }
-        } else {
-          // Dev mock fallback for localhost only
-          if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
-            soilSuccess++;
-            await deleteSoilDraft(draft.id);
-          } else {
-            failedCount++;
-          }
-        }
-      } catch (err) {
-        if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
+          headers,
+          body: JSON.stringify(draft),
+          mode: "cors",
+        });
+        const resJson = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          error?: string;
+        };
+        if (response.ok && resJson.success !== false) {
           soilSuccess++;
           await deleteSoilDraft(draft.id);
         } else {
+          lastErr = resJson.error || `HTTP ${response.status}`;
           failedCount++;
         }
+      } catch (err: unknown) {
+        lastErr = err instanceof Error ? err.message : "Network error";
+        failedCount++;
       }
     }
 
-    // 3. Process Drylands drafts
     for (const draft of drylandsDrafts) {
       try {
-        const payload = isGoogleScript ? { type: "drylands", data: draft } : draft;
-        const targetUrl = `${serverUrl}/api/submit/drylands`;
-
-        const response = await fetch(targetUrl, {
+        const response = await fetch(`${serverUrl}/api/submit/drylands`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          mode: "cors"
-        }).catch(() => null);
-
-        if (response && response.status === 200) {
-          const resJson = await response.json().catch(() => ({}));
-          if (isGoogleScript && resJson.status === "error") {
-            console.error("Google Script Sync error:", resJson.message);
-            failedCount++;
-          } else {
-            drylandsSuccess++;
-            await deleteDrylandsDraft(draft.id);
-          }
-        } else {
-          // Dev mock fallback for localhost only
-          if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
-            drylandsSuccess++;
-            await deleteDrylandsDraft(draft.id);
-          } else {
-            failedCount++;
-          }
-        }
-      } catch (err) {
-        if (!isGoogleScript && (serverUrl.includes("localhost") || serverUrl.includes("127.0.0.1"))) {
+          headers,
+          body: JSON.stringify(draft),
+          mode: "cors",
+        });
+        const resJson = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          error?: string;
+        };
+        if (response.ok && resJson.success !== false) {
           drylandsSuccess++;
           await deleteDrylandsDraft(draft.id);
         } else {
+          lastErr = resJson.error || `HTTP ${response.status}`;
           failedCount++;
         }
+      } catch (err: unknown) {
+        lastErr = err instanceof Error ? err.message : "Network error";
+        failedCount++;
       }
     }
 
-    // Wrap up sync
+    await loadDrafts();
     setSyncing(false);
-    if (failedCount > 0) {
-      onError(`Sync finished: ${ldnSuccess} LDN, ${soilSuccess} Soil, and ${drylandsSuccess} Drylands uploaded. ${failedCount} records failed. Please verify internet connection.`);
+
+    const syncedTotal = ldnSuccess + soilSuccess + drylandsSuccess;
+    if (failedCount === 0 && syncedTotal > 0) {
+      onSuccess(
+        `Synced ${syncedTotal} record(s) to EMA Platform (${ldnSuccess} Land Cover, ${soilSuccess} Soil, ${drylandsSuccess} Drylands).`
+      );
+    } else if (syncedTotal > 0) {
+      onError(`Synced ${syncedTotal}, failed ${failedCount} (${lastErr}).`);
     } else {
-      onSuccess(`Sync Completed: ${ldnSuccess} LDN reports, ${soilSuccess} Soil surveys, and ${drylandsSuccess} Drylands assessments successfully synced to server!`);
+      onError(`Sync failed (${lastErr || "Check Server URL in Account settings"}).`);
     }
-    loadDrafts();
   };
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-      
-      {/* Sync Control Card */}
-      <div className="mobile-card">
-        <h3>🗃️ Submissions Queue</h3>
-        <p className="card-desc">Manage local survey records captured offline. Synchronize once connected to the central telemetry hub.</p>
-        
-        {/* Network indicator */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--text-accent)", marginBottom: "16px", background: "rgba(163, 230, 53, 0.05)", padding: "8px 12px", borderRadius: "var(--radius-sm)", border: "1px solid rgba(163, 230, 53, 0.2)" }}>
-          <Wifi size={14} /> <span>Status: Device Online • Telemetry Hub Reachable</span>
-        </div>
-
-        <button 
-          onClick={triggerSync}
-          disabled={syncing || (ldnDrafts.length === 0 && soilDrafts.length === 0 && drylandsDrafts.length === 0)}
-          className="btn-primary"
-          style={{ gap: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}
-        >
-          <RefreshCw size={16} className={syncing ? "sync-icon-spin" : ""} />
-          {syncing ? "Syncing Telemetry..." : `Upload Queue (${ldnDrafts.length + soilDrafts.length + drylandsDrafts.length} drafts)`}
-        </button>
+  if (loading) {
+    return (
+      <div className="mobile-card" style={{ padding: 20, textAlign: "center", color: "#52606d" }}>
+        Loading offline drafts...
       </div>
+    );
+  }
 
-      {/* Drafts List Section */}
-      {loading ? (
-        <div style={{ textAlign: "center", padding: "20px" }}>
-          <div className="spinner" style={{ margin: "auto" }} />
+  const totalDrafts = ldnDrafts.length + soilDrafts.length + drylandsDrafts.length;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="mobile-card" style={{ padding: 14 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 10,
+            marginBottom: 10,
+          }}
+        >
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "#111827" }}>
+              Core Field Drafts ({totalDrafts})
+            </h3>
+            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#52606d" }}>
+              Land Cover, Soil Core &amp; Drylands records saved offline
+            </p>
+          </div>
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              color: "#133a27",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+            }}
+          >
+            <Wifi size={12} /> {authToken ? "Authenticated" : "Ready"}
+          </span>
         </div>
-      ) : (ldnDrafts.length === 0 && soilDrafts.length === 0 && drylandsDrafts.length === 0) ? (
-        <div className="mobile-card" style={{ textAlign: "center", padding: "30px" }}>
-          <CheckCircle size={32} style={{ color: "var(--text-accent)", marginBottom: "8px" }} />
-          <div style={{ fontSize: "14px", fontWeight: 700 }}>Queue Empty</div>
-          <p style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>All environmental reports have been uploaded to the server. Ready for next fieldwork.</p>
-        </div>
-      ) : (
-        <div className="queue-list">
-          {/* LDN Drafts */}
-          {ldnDrafts.map(d => (
-            <div key={d.id} className="queue-item">
-              <div className="queue-item-details">
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span className="queue-badge ldn">🌳 LDN</span>
-                  <span className="queue-item-title">{d.ceid}</span>
-                </div>
-                <div className="queue-item-meta">
-                  District: <strong>{d.dist}</strong> • Date: {d.measurement_date}
-                </div>
-                {d.im && <div style={{ fontSize: "9px", color: "var(--text-accent)" }}>📸 Photo attached</div>}
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button 
-                  onClick={() => onEditDraft(d.id, "ldn")}
-                  className="btn-secondary" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Edit draft"
-                >
-                  <Edit2 size={14} style={{ color: "var(--text-accent)" }} />
-                </button>
-                <button 
-                  onClick={() => handleDelete(d.id, "ldn")}
-                  className="btn-danger" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Delete draft"
-                >
-                  <Trash size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
 
-          {/* Soil Drafts */}
-          {soilDrafts.map(d => (
-            <div key={d.id} className="queue-item">
-              <div className="queue-item-details">
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span className="queue-badge soil">🧪 Soil</span>
-                  <span className="queue-item-title">{d.ceid}</span>
-                </div>
-                <div className="queue-item-meta">
-                  District: <strong>{d.dist}</strong> • Cores: <strong>{d.cores.length}</strong>
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button 
-                  onClick={() => onEditDraft(d.id, "soil")}
-                  className="btn-secondary" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Edit draft"
-                >
-                  <Edit2 size={14} style={{ color: "var(--text-accent)" }} />
-                </button>
-                <button 
-                  onClick={() => handleDelete(d.id, "soil")}
-                  className="btn-danger" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Delete draft"
-                >
-                  <Trash size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={triggerSync}
+          disabled={syncing || totalDrafts === 0}
+        >
+          <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
+          {syncing
+            ? "Uploading to EMA Platform..."
+            : `Sync ${totalDrafts} Core Draft${totalDrafts === 1 ? "" : "s"}`}
+        </button>
 
-          {/* Drylands Drafts */}
-          {drylandsDrafts.map(d => (
-            <div key={d.id} className="queue-item">
-              <div className="queue-item-details">
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span className="queue-badge drylands">🏜️ Drylands</span>
-                  <span className="queue-item-title">{d.village_location || "Unknown Village"}</span>
+        {totalDrafts === 0 ? (
+          <div
+            style={{
+              marginTop: 12,
+              padding: "14px 12px",
+              textAlign: "center",
+              color: "#52606d",
+              fontSize: 12.5,
+              border: "1px dashed #cbd5e1",
+              borderRadius: 6,
+            }}
+          >
+            <CheckCircle size={18} color="#133a27" style={{ marginBottom: 4 }} />
+            <div>All Land Cover, Soil Core, and Drylands drafts are synced.</div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+            {ldnDrafts.map((d) => (
+              <div
+                key={d.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "10px 12px",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 6,
+                  background: "#ffffff",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#111827" }}>
+                    Land Cover · {d.ceid || d.dist || "Field Plot"}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#52606d" }}>
+                    {d.dist || "District"} · {d.landcov || "LC"} · {new Date(d.createdAt).toLocaleDateString()}
+                  </div>
                 </div>
-                <div className="queue-item-meta">
-                  Ward: <strong>{d.ward_name}</strong> • Enumerator: <strong>{d.enumerator_name}</strong>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: "auto", padding: "6px 10px" }}
+                    onClick={() => onEditDraft(d.id, "ldn")}
+                    title="Edit draft"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={() => handleDelete(d.id, "ldn")}
+                    title="Delete draft"
+                  >
+                    <Trash size={13} />
+                  </button>
                 </div>
               </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button 
-                  onClick={() => onEditDraft(d.id, "drylands")}
-                  className="btn-secondary" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Edit draft"
-                >
-                  <Edit2 size={14} style={{ color: "var(--text-accent)" }} />
-                </button>
-                <button 
-                  onClick={() => handleDelete(d.id, "drylands")}
-                  className="btn-danger" 
-                  style={{ padding: "8px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", width: "34px", height: "34px" }}
-                  title="Delete draft"
-                >
-                  <Trash size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
 
+            {soilDrafts.map((d) => (
+              <div
+                key={d.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "10px 12px",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 6,
+                  background: "#ffffff",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#111827" }}>
+                    Soil Core · {d.ceid || "Soil Sample"}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#52606d" }}>
+                    {d.cores?.length ?? 0} horizon(s) · {new Date(d.createdAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: "auto", padding: "6px 10px" }}
+                    onClick={() => onEditDraft(d.id, "soil")}
+                    title="Edit draft"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={() => handleDelete(d.id, "soil")}
+                    title="Delete draft"
+                  >
+                    <Trash size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {drylandsDrafts.map((d) => (
+              <div
+                key={d.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "10px 12px",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 6,
+                  background: "#ffffff",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#111827" }}>
+                    Drylands · {d.ward_name || d.village_location || "ILUP Plot"}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#52606d" }}>
+                    {d.village_location || d.enumerator_name || ""} · {new Date(d.createdAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: "auto", padding: "6px 10px" }}
+                    onClick={() => onEditDraft(d.id, "drylands")}
+                    title="Edit draft"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={() => handleDelete(d.id, "drylands")}
+                    title="Delete draft"
+                  >
+                    <Trash size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

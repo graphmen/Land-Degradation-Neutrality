@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   EMA_ROLE_META,
   useGovPlatform,
+  type AccountStatus,
   type EmaRole,
   type ReportingPeriodOption,
   type SessionUser,
@@ -12,28 +13,30 @@ import type { AccessLogEvent } from "@/lib/auth";
 
 type TabId = "account" | "users" | "permissions" | "audit";
 
-const ZIM_PROVINCES = [
-  "Harare",
-  "Bulawayo",
-  "Manicaland",
-  "Mashonaland Central",
-  "Mashonaland East",
-  "Mashonaland West",
-  "Masvingo",
-  "Matabeleland North",
-  "Matabeleland South",
-  "Midlands",
-];
+const ZIM_PROVINCE_DISTRICTS: Record<string, string[]> = {
+  Bulawayo: ["Bulawayo"],
+  Harare: ["Harare", "Chitungwiza", "Epworth"],
+  Manicaland: ["Buhera", "Chimanimani", "Chipinge", "Makoni", "Mutare", "Mutasa", "Nyanga"],
+  "Mashonaland Central": ["Bindura", "Guruve", "Mazowe", "Mbire", "Mount Darwin", "Muzarabani", "Rushinga", "Shamva"],
+  "Mashonaland East": ["Chikomba", "Goromonzi", "Hwedza", "Marondera", "Mudzi", "Murehwa", "Mutoko", "Seke", "UMP"],
+  "Mashonaland West": ["Chegutu", "Hurungwe", "Kariba", "Makonde", "Mhondoro-Ngezi", "Sanyati", "Zvimba"],
+  Masvingo: ["Bikita", "Chiredzi", "Chivi", "Gutu", "Masvingo", "Mwenezi", "Zaka"],
+  "Matabeleland North": ["Binga", "Bubi", "Hwange", "Lupane", "Nkayi", "Tsholotsho", "Umguza"],
+  "Matabeleland South": ["Beitbridge", "Bulilima", "Gwanda", "Insiza", "Mangwe", "Matobo", "Umzingwane"],
+  Midlands: ["Chirumhanzu", "Gokwe North", "Gokwe South", "Gweru", "Kwekwe", "Mberengwa", "Shurugwi", "Zvishavane"],
+};
 
-const TEST_ACCOUNTS = [
-  { email: "admin@ema.co.zw", pass: "EmaAdmin@2026", role: "ICT / DBA (Full Admin)" },
-  { email: "reporting@ema.co.zw", pass: "EmaReport@2026", role: "National Reporting Officer" },
-  { email: "gis@ema.co.zw", pass: "EmaGis@2026", role: "GIS Lead" },
-  { email: "district@ema.co.zw", pass: "EmaDistrict@2026", role: "District Verifier" },
+const ZIM_PROVINCES = Object.keys(ZIM_PROVINCE_DISTRICTS);
+
+const SELF_REG_ROLES: Array<{ value: EmaRole; label: string }> = [
+  { value: "district_verifier", label: "District Verifier / Field Officer" },
+  { value: "national_reporting_officer", label: "National Reporting Officer" },
+  { value: "gis_lead", label: "GIS & Remote Sensing Lead" },
+  { value: "public_donor", label: "Partner / Observer (Read-only)" },
 ];
 
 export default function AccessAndSettingsPage() {
-  const { period, setPeriod, user, role, setRole, permissions, refreshSession, logout } =
+  const { period, setPeriod, user, role, setRole, refreshSession, logout } =
     useGovPlatform();
 
   const [activeTab, setActiveTab] = useState<TabId>("account");
@@ -44,18 +47,50 @@ export default function AccessAndSettingsPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
 
+  // Self-registration form state
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regTeamId, setRegTeamId] = useState("");
+  const [regProvince, setRegProvince] = useState("Harare");
+  const [regDistrict, setRegDistrict] = useState("Harare");
+  const [regStation, setRegStation] = useState("EMA Provincial Office");
+  const [regRole, setRegRole] = useState<EmaRole>("district_verifier");
+  const [regPassword, setRegPassword] = useState("");
+  const [regConfirmPw, setRegConfirmPw] = useState("");
+  const [regNotes, setRegNotes] = useState("");
+  const [regBusy, setRegBusy] = useState(false);
+
+  // My Profile edit state
+  const [profName, setProfName] = useState("");
+  const [profPhone, setProfPhone] = useState("");
+  const [profStation, setProfStation] = useState("");
+  const [profProvince, setProfProvince] = useState("Harare");
+  const [profDistrict, setProfDistrict] = useState("");
+  const [profTeamId, setProfTeamId] = useState("");
+  const [profBusy, setProfBusy] = useState(false);
+
   // Change password state
   const [curPw, setCurPw] = useState("");
   const [newPw, setNewPw] = useState("");
+  const [confirmNewPw, setConfirmNewPw] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
 
   // Admin: User directory state
   const [users, setUsers] = useState<SessionUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [storageMode, setStorageMode] = useState<string>("local_file");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | AccountStatus>("all");
+
+  // Admin: Direct provision form
   const [newFullName, setNewFullName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newTeamId, setNewTeamId] = useState("");
   const [newRole, setNewRole] = useState<EmaRole>("district_verifier");
   const [newProvince, setNewProvince] = useState("Harare");
+  const [newDistrict, setNewDistrict] = useState("Harare");
   const [newStation, setNewStation] = useState("EMA Provincial Office");
   const [newUserPw, setNewUserPw] = useState("");
   const [creatingUser, setCreatingUser] = useState(false);
@@ -70,14 +105,29 @@ export default function AccessAndSettingsPage() {
     setNotice({ type, text });
   };
 
+  useEffect(() => {
+    if (user) {
+      setProfName(user.full_name || "");
+      setProfPhone(user.phone || "");
+      setProfStation(user.station || "");
+      setProfProvince(user.province || "Harare");
+      setProfDistrict(user.district || "");
+      setProfTeamId(user.team_id || "");
+    }
+  }, [user]);
+
   const loadUsers = useCallback(async () => {
     if (!isRealAdmin) return;
     setUsersLoading(true);
     try {
       const res = await fetch("/api/admin/users", { cache: "no-store" });
       if (res.ok) {
-        const json = (await res.json()) as { users?: SessionUser[] };
+        const json = (await res.json()) as {
+          users?: SessionUser[];
+          storage_mode?: string;
+        };
         setUsers(json.users ?? []);
+        if (json.storage_mode) setStorageMode(json.storage_mode);
       }
     } finally {
       setUsersLoading(false);
@@ -99,9 +149,36 @@ export default function AccessAndSettingsPage() {
   }, [isRealAdmin]);
 
   useEffect(() => {
+    if (isRealAdmin) {
+      loadUsers();
+    }
+  }, [isRealAdmin, loadUsers]);
+
+  useEffect(() => {
     if (activeTab === "users" && isRealAdmin) loadUsers();
     if (activeTab === "audit" && isRealAdmin) loadAudit();
   }, [activeTab, isRealAdmin, loadUsers, loadAudit]);
+
+  const pendingUsers = useMemo(
+    () => users.filter((u) => (u.status ?? (u.active ? "active" : "suspended")) === "pending"),
+    [users]
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter((u) => {
+      const st = (u.status ?? (u.active ? "active" : "suspended")) as AccountStatus;
+      if (statusFilter !== "all" && st !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        u.full_name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.province.toLowerCase().includes(q) ||
+        (u.district ?? "").toLowerCase().includes(q) ||
+        (u.team_id ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [users, searchQuery, statusFilter]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +188,7 @@ export default function AccessAndSettingsPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail, password: loginPassword, client: "web" }),
       });
       const json = (await res.json()) as { error?: string; user?: SessionUser };
       if (!res.ok) {
@@ -120,7 +197,10 @@ export default function AccessAndSettingsPage() {
       }
       setLoginPassword("");
       await refreshSession();
-      flash("ok", `Signed in as ${json.user?.full_name} (${EMA_ROLE_META[json.user?.role ?? "public_donor"].label}).`);
+      flash(
+        "ok",
+        `Signed in as ${json.user?.full_name} (${EMA_ROLE_META[json.user?.role ?? "public_donor"].label}).`
+      );
     } catch (err: unknown) {
       flash("err", err instanceof Error ? err.message : "Network error during sign-in.");
     } finally {
@@ -128,10 +208,96 @@ export default function AccessAndSettingsPage() {
     }
   };
 
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (regPassword !== regConfirmPw) {
+      flash("err", "Passwords do not match.");
+      return;
+    }
+    if (regPassword.length < 8) {
+      flash("err", "Password must be at least 8 characters.");
+      return;
+    }
+    setRegBusy(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: regName,
+          email: regEmail,
+          phone: regPhone,
+          team_id: regTeamId,
+          province: regProvince,
+          district: regDistrict,
+          station: regStation,
+          role: regRole,
+          password: regPassword,
+          registration_notes: regNotes,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) {
+        flash("err", json.error ?? "Registration failed.");
+        return;
+      }
+      setRegName("");
+      setRegEmail("");
+      setRegPhone("");
+      setRegTeamId("");
+      setRegPassword("");
+      setRegConfirmPw("");
+      setRegNotes("");
+      flash(
+        "ok",
+        json.message ??
+          "Account request submitted. An EMA ICT Administrator will review and activate your account."
+      );
+    } catch (err: unknown) {
+      flash("err", err instanceof Error ? err.message : "Network error during registration.");
+    } finally {
+      setRegBusy(false);
+    }
+  };
+
+  const handleUpdateMyProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/auth/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: profName,
+          phone: profPhone,
+          station: profStation,
+          province: profProvince,
+          district: profDistrict,
+          team_id: profTeamId,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        flash("err", json.error ?? "Could not update profile.");
+        return;
+      }
+      await refreshSession();
+      flash("ok", "Officer profile updated.");
+    } finally {
+      setProfBusy(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPwBusy(true);
     setNotice(null);
+    if (newPw !== confirmNewPw) {
+      flash("err", "New passwords do not match.");
+      return;
+    }
+    setPwBusy(true);
     try {
       const res = await fetch("/api/auth/change-password", {
         method: "POST",
@@ -145,7 +311,8 @@ export default function AccessAndSettingsPage() {
       }
       setCurPw("");
       setNewPw("");
-      flash("ok", "Password updated.");
+      setConfirmNewPw("");
+      flash("ok", "Password updated successfully.");
     } finally {
       setPwBusy(false);
     }
@@ -162,8 +329,11 @@ export default function AccessAndSettingsPage() {
         body: JSON.stringify({
           full_name: newFullName,
           email: newEmail,
+          phone: newPhone,
+          team_id: newTeamId,
           role: newRole,
           province: newProvince,
+          district: newDistrict,
           station: newStation,
           password: newUserPw,
         }),
@@ -175,8 +345,10 @@ export default function AccessAndSettingsPage() {
       }
       setNewFullName("");
       setNewEmail("");
+      setNewPhone("");
+      setNewTeamId("");
       setNewUserPw("");
-      flash("ok", "New EMA officer account created.");
+      flash("ok", "New EMA officer account provisioned and activated.");
       await loadUsers();
     } finally {
       setCreatingUser(false);
@@ -224,42 +396,66 @@ export default function AccessAndSettingsPage() {
     await handleUpdateUser(u.id, { reset_password: temp }, `Password reset for ${u.email}.`);
   };
 
+  const renderStatusBadge = (u: SessionUser) => {
+    const st = (u.status ?? (u.active ? "active" : "suspended")) as AccountStatus;
+    if (st === "active") return <span className="gov-badge gov-badge-green">Active</span>;
+    if (st === "pending") return <span className="gov-badge gov-badge-amber">Pending Approval</span>;
+    if (st === "rejected") return <span className="gov-badge gov-badge-red">Declined</span>;
+    return <span className="gov-badge gov-badge-red">Suspended</span>;
+  };
+
   return (
     <>
       <div className="gov-page-header">
         <div>
           <div className="gov-page-kicker">System &amp; Support</div>
-          <h1 className="gov-page-title">Access &amp; Settings</h1>
+          <h1 className="gov-page-title">Access &amp; Account Management</h1>
           <p className="gov-page-subtitle">
-            EMA officer authentication, role-based access control, user directory, and security audit trail.
+            EMA officer registration, role-based access control, administrator approvals, mobile sync credentials, and security audit trail.
           </p>
         </div>
-        {user && (
-          <div className="gov-page-actions">
-            <span className="gov-badge gov-badge-green">
-              Signed in: {user.email}
-            </span>
-            <button
-              type="button"
-              className="gov-btn"
-              onClick={async () => {
-                await logout();
-                flash("ok", "Signed out. Platform reverted to Public / Donor read-only access.");
-              }}
-            >
-              Sign Out
-            </button>
-          </div>
-        )}
+        <div className="gov-page-actions">
+          <a
+            href="/training/EMA_Zimbabwe_LDN_Account_Management_Manual.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="gov-btn"
+          >
+            Account Manual (PDF)
+          </a>
+          {user && (
+            <>
+              <span className="gov-badge gov-badge-green">
+                {user.email}
+              </span>
+              <button
+                type="button"
+                className="gov-btn"
+                onClick={async () => {
+                  await logout();
+                  flash("ok", "Signed out. Platform reverted to Public / Donor read-only access.");
+                }}
+              >
+                Sign Out
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Editorial Underlined Tabs */}
+      {/* Underlined Navigation Tabs */}
       <div className="gov-tabs-bar" style={{ marginTop: -6 }}>
         {(
           [
-            { id: "account", label: user ? "My Account" : "Officer Sign In" },
-            { id: "users", label: "User Directory & Roles" },
-            { id: "permissions", label: "Permissions & Platform Settings" },
+            { id: "account", label: user ? "My Account & Profile" : "Sign In / Register" },
+            {
+              id: "users",
+              label:
+                isRealAdmin && pendingUsers.length > 0
+                  ? `User Directory & Approvals (${pendingUsers.length} Pending)`
+                  : "User Directory & Roles",
+            },
+            { id: "permissions", label: "Permissions & Data Sync" },
             { id: "audit", label: "Security Audit Log" },
           ] as Array<{ id: TabId; label: string }>
         ).map((t) => {
@@ -296,7 +492,7 @@ export default function AccessAndSettingsPage() {
         </div>
       )}
 
-      {/* TAB 1: ACCOUNT & SIGN IN */}
+      {/* TAB 1: SIGN IN / REGISTER OR MY ACCOUNT */}
       {activeTab === "account" && (
         <div className="gov-grid-2">
           {!user ? (
@@ -304,12 +500,15 @@ export default function AccessAndSettingsPage() {
               <section className="gov-card">
                 <div className="gov-card-header">
                   <h2 className="gov-card-title">EMA Officer Sign In</h2>
-                  <span className="gov-badge gov-badge-slate">HttpOnly Session</span>
+                  <span className="gov-badge gov-badge-slate">Web &amp; Mobile Account</span>
                 </div>
+                <p style={{ fontSize: 12.5, color: "#52606d", marginBottom: 14, lineHeight: 1.5 }}>
+                  Sign in with your approved EMA account. The same email and password work on both the National Web Portal and the Android Field App.
+                </p>
                 <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <div>
                     <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
-                      Official EMA Email
+                      Official Email Address
                     </label>
                     <input
                       type="email"
@@ -329,96 +528,317 @@ export default function AccessAndSettingsPage() {
                       type="password"
                       className="gov-input"
                       style={{ width: "100%" }}
-                      placeholder="Enter password"
+                      placeholder="Enter your password"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       required
                     />
                   </div>
-                  <div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 4 }}>
                     <button type="submit" className="gov-btn gov-btn-primary" disabled={loginBusy}>
                       {loginBusy ? "Verifying…" : "Sign In"}
                     </button>
+                    <span style={{ fontSize: 12, color: "#52606d" }}>
+                      Forgot password? Contact ICT Admin.
+                    </span>
                   </div>
                 </form>
+
+                <div
+                  style={{
+                    marginTop: 18,
+                    paddingTop: 14,
+                    borderTop: "1px solid #e5e7eb",
+                    fontSize: 12,
+                    color: "#52606d",
+                    lineHeight: 1.55,
+                  }}
+                >
+                  <strong>Security Notice:</strong> Passwords are protected with salted <code>scrypt</code> hashing. Sessions use signed <code>HttpOnly</code> cookies on Web and signed Bearer tokens on Android Mobile. All sign-in and account changes are logged.
+                </div>
               </section>
 
-              <section>
-                <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
-                  <h2 className="gov-card-title">Provisioned EMA Test Accounts</h2>
+              <section className="gov-card">
+                <div className="gov-card-header">
+                  <h2 className="gov-card-title">Register New Officer Account</h2>
+                  <span className="gov-badge gov-badge-amber">Requires ICT Approval</span>
                 </div>
-                <table className="gov-table" style={{ border: "1px solid #dcdfe2", borderTop: "none" }}>
-                  <thead>
-                    <tr>
-                      <th>Email</th>
-                      <th>Role</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {TEST_ACCOUNTS.map((acc) => (
-                      <tr key={acc.email}>
-                        <td className="gov-mono">{acc.email}</td>
-                        <td>{acc.role}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="gov-btn gov-btn-sm"
-                            onClick={() => {
-                              setLoginEmail(acc.email);
-                              setLoginPassword(acc.pass);
-                            }}
-                          >
-                            Fill
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div style={{ fontSize: 12, color: "#52606d", marginTop: 8 }}>
-                  Passwords are hashed with <code>scrypt</code> and verified server-side. Sessions use signed <code>HttpOnly</code> cookies.
-                </div>
+                <p style={{ fontSize: 12.5, color: "#52606d", marginBottom: 14, lineHeight: 1.5 }}>
+                  Provincial officers, district verifiers, and field enumerators can request an account below. Once approved by the ICT Administrator, you can sign in on both Web and Android Mobile.
+                </p>
+                <form onSubmit={handleRegister} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Full Name *</label>
+                      <input
+                        type="text"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        placeholder="e.g. Tatenda Moyo"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Official Email *</label>
+                      <input
+                        type="email"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        placeholder="tmoyo@ema.co.zw"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Phone Number</label>
+                      <input
+                        type="tel"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        placeholder="+263 77 ..."
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Field Team ID</label>
+                      <input
+                        type="text"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        placeholder="e.g. EMA-MAN-02"
+                        value={regTeamId}
+                        onChange={(e) => setRegTeamId(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Province *</label>
+                      <select
+                        className="gov-select"
+                        style={{ width: "100%" }}
+                        value={regProvince}
+                        onChange={(e) => {
+                          const p = e.target.value;
+                          setRegProvince(p);
+                          setRegDistrict(ZIM_PROVINCE_DISTRICTS[p]?.[0] ?? "");
+                        }}
+                      >
+                        {ZIM_PROVINCES.map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>District</label>
+                      <select
+                        className="gov-select"
+                        style={{ width: "100%" }}
+                        value={regDistrict}
+                        onChange={(e) => setRegDistrict(e.target.value)}
+                      >
+                        {(ZIM_PROVINCE_DISTRICTS[regProvince] ?? []).map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Office / Station</label>
+                      <input
+                        type="text"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        value={regStation}
+                        onChange={(e) => setRegStation(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Requested Role *</label>
+                      <select
+                        className="gov-select"
+                        style={{ width: "100%" }}
+                        value={regRole}
+                        onChange={(e) => setRegRole(e.target.value as EmaRole)}
+                      >
+                        {SELF_REG_ROLES.map((r) => (
+                          <option key={r.value} value={r.value}>{r.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Password (min 8 chars) *</label>
+                      <input
+                        type="password"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        minLength={8}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Confirm Password *</label>
+                      <input
+                        type="password"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        minLength={8}
+                        value={regConfirmPw}
+                        onChange={(e) => setRegConfirmPw(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Duty / Justification (Optional)</label>
+                    <input
+                      type="text"
+                      className="gov-input"
+                      style={{ width: "100%" }}
+                      placeholder="e.g. District LDN field data collection and verification"
+                      value={regNotes}
+                      onChange={(e) => setRegNotes(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ marginTop: 4 }}>
+                    <button type="submit" className="gov-btn gov-btn-primary" disabled={regBusy}>
+                      {regBusy ? "Submitting Request…" : "Submit Account Registration"}
+                    </button>
+                  </div>
+                </form>
               </section>
             </>
           ) : (
             <>
               <section className="gov-card">
                 <div className="gov-card-header">
-                  <h2 className="gov-card-title">Authenticated Officer Profile</h2>
-                  <span className="gov-badge gov-badge-green">Active Session</span>
+                  <h2 className="gov-card-title">My Officer Profile</h2>
+                  <span className="gov-badge gov-badge-green">{EMA_ROLE_META[user.role].label}</span>
                 </div>
-                <div className="gov-kv-grid">
-                  <div>
-                    <div className="gov-kv-label">Full Name</div>
-                    <div className="gov-kv-val">{user.full_name}</div>
-                  </div>
-                  <div>
-                    <div className="gov-kv-label">Official Email</div>
-                    <div className="gov-kv-val gov-mono">{user.email}</div>
-                  </div>
-                  <div>
-                    <div className="gov-kv-label">Assigned Role</div>
-                    <div className="gov-kv-val">{EMA_ROLE_META[user.role].label}</div>
-                  </div>
-                  <div>
-                    <div className="gov-kv-label">Station / Province</div>
-                    <div className="gov-kv-val">
-                      {user.station} ({user.province})
+                <form onSubmit={handleUpdateMyProfile} style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Full Name</label>
+                      <input
+                        type="text"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        value={profName}
+                        onChange={(e) => setProfName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Official Email</label>
+                      <input
+                        type="email"
+                        className="gov-input"
+                        style={{ width: "100%", background: "#f4f6f8" }}
+                        value={user.email}
+                        disabled
+                      />
                     </div>
                   </div>
-                  <div>
-                    <div className="gov-kv-label">Last Sign In</div>
-                    <div className="gov-kv-val">
-                      {user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Current session"}
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Phone Number</label>
+                      <input
+                        type="tel"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        value={profPhone}
+                        onChange={(e) => setProfPhone(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Field Team ID</label>
+                      <input
+                        type="text"
+                        className="gov-input"
+                        style={{ width: "100%" }}
+                        value={profTeamId}
+                        onChange={(e) => setProfTeamId(e.target.value)}
+                      />
                     </div>
                   </div>
-                </div>
+
+                  <div className="gov-grid-2" style={{ gap: 10 }}>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Province</label>
+                      <select
+                        className="gov-select"
+                        style={{ width: "100%" }}
+                        value={profProvince}
+                        onChange={(e) => {
+                          const p = e.target.value;
+                          setProfProvince(p);
+                          setProfDistrict(ZIM_PROVINCE_DISTRICTS[p]?.[0] ?? "");
+                        }}
+                      >
+                        {ZIM_PROVINCES.map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>District</label>
+                      <select
+                        className="gov-select"
+                        style={{ width: "100%" }}
+                        value={profDistrict}
+                        onChange={(e) => setProfDistrict(e.target.value)}
+                      >
+                        <option value="">-- Select District --</option>
+                        {(ZIM_PROVINCE_DISTRICTS[profProvince] ?? []).map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Office / Station</label>
+                    <input
+                      type="text"
+                      className="gov-input"
+                      style={{ width: "100%" }}
+                      value={profStation}
+                      onChange={(e) => setProfStation(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+                    <button type="submit" className="gov-btn gov-btn-primary" disabled={profBusy}>
+                      {profBusy ? "Saving…" : "Save Profile Changes"}
+                    </button>
+                    <span style={{ fontSize: 12, color: "#52606d" }}>
+                      Last login: {user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Current session"}
+                    </span>
+                  </div>
+                </form>
 
                 {isRealAdmin && (
                   <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #e8ecef" }}>
                     <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
-                      Administrator Role Preview (Test UI as another role)
+                      Administrator Role Preview (Inspect UI as another role)
                     </label>
                     <select
                       className="gov-select"
@@ -469,6 +889,20 @@ export default function AccessAndSettingsPage() {
                     />
                   </div>
                   <div>
+                    <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
+                      Confirm New Password
+                    </label>
+                    <input
+                      type="password"
+                      className="gov-input"
+                      style={{ width: "100%" }}
+                      minLength={8}
+                      value={confirmNewPw}
+                      onChange={(e) => setConfirmNewPw(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div>
                     <button type="submit" className="gov-btn gov-btn-primary" disabled={pwBusy}>
                       {pwBusy ? "Updating…" : "Update Password"}
                     </button>
@@ -480,24 +914,104 @@ export default function AccessAndSettingsPage() {
         </div>
       )}
 
-      {/* TAB 2: USER DIRECTORY & ROLES (ADMIN) */}
+      {/* TAB 2: USER DIRECTORY & APPROVALS (ADMIN) */}
       {activeTab === "users" && (
         !isRealAdmin ? (
           <div className="gov-alert gov-alert-amber">
-            Sign in with an <strong>ICT / DBA</strong> administrator account (<code>admin@ema.co.zw</code>) to manage EMA officer accounts and roles.
+            Sign in with an <strong>ICT / DBA Administrator</strong> account to review registration requests, provision new EMA officers, and manage roles.
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            {/* Create Officer Form */}
+            {/* Pending Approval Requests */}
+            {pendingUsers.length > 0 && (
+              <section className="gov-card" style={{ borderColor: "#005a2b" }}>
+                <div className="gov-card-header">
+                  <h2 className="gov-card-title">
+                    Pending Account Registration Requests ({pendingUsers.length})
+                  </h2>
+                  <span className="gov-badge gov-badge-amber">Action Required</span>
+                </div>
+                <div className="gov-table-wrap">
+                  <table className="gov-table">
+                    <thead>
+                      <tr>
+                        <th>Applicant</th>
+                        <th>Province / District / Team</th>
+                        <th>Requested Role</th>
+                        <th>Submitted</th>
+                        <th>Decision</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingUsers.map((u) => (
+                        <tr key={u.id}>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{u.full_name}</div>
+                            <div className="gov-mono" style={{ fontSize: 11.5, color: "#52606d" }}>{u.email}</div>
+                            {u.phone && <div style={{ fontSize: 11.5, color: "#52606d" }}>{u.phone}</div>}
+                          </td>
+                          <td>
+                            <div>{u.province}{u.district ? ` / ${u.district}` : ""}</div>
+                            <div style={{ fontSize: 11.5, color: "#52606d" }}>
+                              {u.station}{u.team_id ? ` · ${u.team_id}` : ""}
+                            </div>
+                            {u.registration_notes && (
+                              <div style={{ fontSize: 11.5, color: "#334155", marginTop: 2 }}>
+                                Note: {u.registration_notes}
+                              </div>
+                            )}
+                          </td>
+                          <td>{EMA_ROLE_META[u.role]?.label ?? u.role}</td>
+                          <td className="gov-mono" style={{ fontSize: 11.5 }}>
+                            {new Date(u.created_at).toLocaleDateString()}
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <button
+                                type="button"
+                                className="gov-btn gov-btn-primary gov-btn-sm"
+                                onClick={() =>
+                                  handleUpdateUser(
+                                    u.id,
+                                    { status: "active" },
+                                    `Approved and activated ${u.full_name} (${u.email}).`
+                                  )
+                                }
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="gov-btn gov-btn-sm"
+                                onClick={() =>
+                                  handleUpdateUser(
+                                    u.id,
+                                    { status: "rejected" },
+                                    `Declined registration for ${u.email}.`
+                                  )
+                                }
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* Direct Provision Officer Form */}
             <section className="gov-card">
               <div className="gov-card-header">
-                <h2 className="gov-card-title">Provision New EMA Officer Account</h2>
+                <h2 className="gov-card-title">Provision New EMA Officer Account (Instant Activation)</h2>
+                <span className="gov-badge gov-badge-slate">
+                  Store: {storageMode === "supabase" ? "Supabase Persistent DB" : "Local Store (Run 006 SQL for DB)"}
+                </span>
               </div>
-              <form
-                onSubmit={handleCreateUser}
-                className="gov-grid-3"
-                style={{ gap: 12 }}
-              >
+              <form onSubmit={handleCreateUser} className="gov-grid-3" style={{ gap: 12 }}>
                 <div>
                   <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Full Name *</label>
                   <input
@@ -511,7 +1025,7 @@ export default function AccessAndSettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>EMA Email *</label>
+                  <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Official Email *</label>
                   <input
                     type="email"
                     className="gov-input"
@@ -554,10 +1068,49 @@ export default function AccessAndSettingsPage() {
                     className="gov-select"
                     style={{ width: "100%" }}
                     value={newProvince}
-                    onChange={(e) => setNewProvince(e.target.value)}
+                    onChange={(e) => {
+                      const p = e.target.value;
+                      setNewProvince(p);
+                      setNewDistrict(ZIM_PROVINCE_DISTRICTS[p]?.[0] ?? "");
+                    }}
                   >
                     {ZIM_PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
                   </select>
+                </div>
+                <div>
+                  <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>District</label>
+                  <select
+                    className="gov-select"
+                    style={{ width: "100%" }}
+                    value={newDistrict}
+                    onChange={(e) => setNewDistrict(e.target.value)}
+                  >
+                    {(ZIM_PROVINCE_DISTRICTS[newProvince] ?? []).map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Field Team ID</label>
+                  <input
+                    type="text"
+                    className="gov-input"
+                    style={{ width: "100%" }}
+                    placeholder="e.g. EMA-MID-01"
+                    value={newTeamId}
+                    onChange={(e) => setNewTeamId(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Phone</label>
+                  <input
+                    type="tel"
+                    className="gov-input"
+                    style={{ width: "100%" }}
+                    placeholder="+263 ..."
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                  />
                 </div>
                 <div>
                   <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>Office / Station</label>
@@ -571,7 +1124,7 @@ export default function AccessAndSettingsPage() {
                 </div>
                 <div style={{ gridColumn: "1 / -1" }}>
                   <button type="submit" className="gov-btn gov-btn-primary" disabled={creatingUser}>
-                    {creatingUser ? "Creating…" : "Create Officer Account"}
+                    {creatingUser ? "Creating…" : "Create & Activate Officer Account"}
                   </button>
                 </div>
               </form>
@@ -579,18 +1132,42 @@ export default function AccessAndSettingsPage() {
 
             {/* User Directory Table */}
             <section>
-              <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
-                <h2 className="gov-card-title">EMA User Directory ({users.length})</h2>
-                <button type="button" className="gov-btn gov-btn-sm" onClick={loadUsers} disabled={usersLoading}>
-                  Refresh
-                </button>
+              <div
+                className="gov-card-header"
+                style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0, flexWrap: "wrap", gap: 10 }}
+              >
+                <h2 className="gov-card-title">EMA User Directory ({filteredUsers.length} of {users.length})</h2>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <input
+                    type="search"
+                    className="gov-input"
+                    placeholder="Search name, email, province, team…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    style={{ minWidth: 220 }}
+                  />
+                  <select
+                    className="gov-select"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as "all" | AccountStatus)}
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="active">Active</option>
+                    <option value="pending">Pending Approval</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="rejected">Declined</option>
+                  </select>
+                  <button type="button" className="gov-btn gov-btn-sm" onClick={loadUsers} disabled={usersLoading}>
+                    Refresh
+                  </button>
+                </div>
               </div>
               <div className="gov-table-wrap" style={{ borderTop: "none", borderRadius: "0 0 4px 4px" }}>
                 <table className="gov-table">
                   <thead>
                     <tr>
                       <th>Officer</th>
-                      <th>Station / Province</th>
+                      <th>Station / Location</th>
                       <th>Assigned Role</th>
                       <th>Status</th>
                       <th>Last Sign In</th>
@@ -598,76 +1175,101 @@ export default function AccessAndSettingsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map((u) => (
-                      <tr key={u.id}>
-                        <td>
-                          <strong>{u.full_name}</strong>
-                          <div className="gov-mono" style={{ fontSize: 11, color: "#52606d" }}>{u.email}</div>
-                        </td>
-                        <td>
-                          {u.station}
-                          <div style={{ fontSize: 11, color: "#52606d" }}>{u.province}</div>
-                        </td>
-                        <td>
-                          <select
-                            className="gov-select"
-                            style={{ padding: "4px 8px", fontSize: 12 }}
-                            value={u.role}
-                            disabled={u.id === user?.id}
-                            onChange={(e) =>
-                              handleUpdateUser(u.id, { role: e.target.value }, `Updated role for ${u.email}.`)
-                            }
-                          >
-                            {(Object.keys(EMA_ROLE_META) as EmaRole[]).map((k) => (
-                              <option key={k} value={k}>{EMA_ROLE_META[k].label}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <span className={`gov-badge ${u.active ? "gov-badge-green" : "gov-badge-red"}`}>
-                            {u.active ? "Active" : "Suspended"}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: 12, color: "#52606d" }}>
-                          {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never"}
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              className="gov-btn gov-btn-sm"
-                              onClick={() => handleResetPasswordPrompt(u)}
+                    {filteredUsers.map((u) => {
+                      const st = (u.status ?? (u.active ? "active" : "suspended")) as AccountStatus;
+                      return (
+                        <tr key={u.id}>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{u.full_name}</div>
+                            <div className="gov-mono" style={{ fontSize: 11.5, color: "#52606d" }}>{u.email}</div>
+                            {u.team_id && (
+                              <div style={{ fontSize: 11, color: "#52606d" }}>Team: {u.team_id}</div>
+                            )}
+                          </td>
+                          <td>
+                            <div>{u.province}{u.district ? ` / ${u.district}` : ""}</div>
+                            <div style={{ fontSize: 11.5, color: "#52606d" }}>{u.station}</div>
+                          </td>
+                          <td>
+                            <select
+                              className="gov-select"
+                              style={{ fontSize: 12, padding: "4px 8px" }}
+                              value={u.role}
+                              disabled={u.id === user?.id}
+                              onChange={(e) =>
+                                handleUpdateUser(
+                                  u.id,
+                                  { role: e.target.value },
+                                  `Updated role for ${u.email}.`
+                                )
+                              }
                             >
-                              Reset Password
-                            </button>
-                            {u.id !== user?.id && (
-                              <>
+                              {(Object.keys(EMA_ROLE_META) as EmaRole[]).map((k) => (
+                                <option key={k} value={k}>{EMA_ROLE_META[k].label}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>{renderStatusBadge(u)}</td>
+                          <td className="gov-mono" style={{ fontSize: 11.5 }}>
+                            {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never"}
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                              {st === "pending" ? (
+                                <button
+                                  type="button"
+                                  className="gov-btn gov-btn-primary gov-btn-sm"
+                                  onClick={() =>
+                                    handleUpdateUser(u.id, { status: "active" }, `Approved ${u.email}.`)
+                                  }
+                                >
+                                  Approve
+                                </button>
+                              ) : (
                                 <button
                                   type="button"
                                   className="gov-btn gov-btn-sm"
+                                  disabled={u.id === user?.id}
                                   onClick={() =>
                                     handleUpdateUser(
                                       u.id,
-                                      { active: !u.active },
-                                      `${u.active ? "Suspended" : "Reactivated"} ${u.email}.`
+                                      { status: st === "active" ? "suspended" : "active" },
+                                      `${st === "active" ? "Suspended" : "Activated"} ${u.email}.`
                                     )
                                   }
                                 >
-                                  {u.active ? "Suspend" : "Activate"}
+                                  {st === "active" ? "Suspend" : "Activate"}
                                 </button>
+                              )}
+                              <button
+                                type="button"
+                                className="gov-btn gov-btn-sm"
+                                onClick={() => handleResetPasswordPrompt(u)}
+                              >
+                                Reset PW
+                              </button>
+                              {u.id !== user?.id && (
                                 <button
                                   type="button"
-                                  className="gov-btn gov-btn-sm gov-btn-danger"
+                                  className="gov-btn gov-btn-sm"
+                                  style={{ color: "#b42318" }}
                                   onClick={() => handleDeleteUser(u)}
                                 >
                                   Remove
                                 </button>
-                              </>
-                            )}
-                          </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {filteredUsers.length === 0 && (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: "center", color: "#52606d", padding: 20 }}>
+                          No officer accounts match the current filter.
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -676,45 +1278,55 @@ export default function AccessAndSettingsPage() {
         )
       )}
 
-      {/* TAB 3: PERMISSIONS MATRIX & PLATFORM SETTINGS */}
+      {/* TAB 3: PERMISSIONS & DATA SYNC */}
       {activeTab === "permissions" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          <section className="gov-card">
+            <div className="gov-card-header">
+              <h2 className="gov-card-title">UNCCD Active Reporting Cycle</h2>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+              <select
+                className="gov-select"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value as ReportingPeriodOption)}
+                style={{ minWidth: 260 }}
+              >
+                <option value="2020-2023">2020–2023 (PRAIS 4 Active Reporting)</option>
+                <option value="2000-2015">2000–2015 (UNCCD Baseline Period)</option>
+                <option value="2022-2025">2022–2025 (Interim Monitoring)</option>
+              </select>
+              <span style={{ fontSize: 12.5, color: "#52606d" }}>
+                Applies across Country Profile, Spatial Layers, Verification Queues, and UNCCD Exports.
+              </span>
+            </div>
+          </section>
+
           <section>
             <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
-              <h2 className="gov-card-title">EMA Role-Based Access Control (RBAC) Matrix</h2>
-              <span className="gov-badge gov-badge-slate">
-                Active Role: {EMA_ROLE_META[role].label}
-              </span>
+              <h2 className="gov-card-title">Role-Based Access Control Matrix</h2>
             </div>
             <div className="gov-table-wrap" style={{ borderTop: "none", borderRadius: "0 0 4px 4px" }}>
               <table className="gov-table">
                 <thead>
                   <tr>
-                    <th>Role</th>
+                    <th>EMA Role</th>
                     <th>District Verify</th>
                     <th>National Lock</th>
-                    <th>Restricted Mining</th>
-                    <th>PRAIS 4 Desk</th>
-                    <th>System Admin</th>
+                    <th>Restricted Layers</th>
+                    <th>Reporting Desk</th>
+                    <th>User Admin</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(Object.keys(EMA_ROLE_META) as EmaRole[]).map((k) => {
                     const m = EMA_ROLE_META[k];
-                    const isCurrent = k === role;
                     return (
-                      <tr key={k} style={{ background: isCurrent ? "#f4f9f6" : undefined }}>
-                        <td>
-                          <strong>{m.label}</strong>
-                          {isCurrent && (
-                            <span className="gov-badge gov-badge-green" style={{ marginLeft: 8 }}>
-                              Current
-                            </span>
-                          )}
-                        </td>
+                      <tr key={k}>
+                        <td style={{ fontWeight: 600 }}>{m.label}</td>
                         <td>{m.canVerifyDistrict ? "Yes" : "—"}</td>
                         <td>{m.canApproveOrLock ? "Yes" : "—"}</td>
-                        <td>{m.canViewRestrictedLayers ? "Yes" : "Masked"}</td>
+                        <td>{m.canViewRestrictedLayers ? "Yes" : "—"}</td>
                         <td>{m.canAccessReportingDesk ? "Yes" : "—"}</td>
                         <td>{m.canAccessAdmin ? "Yes" : "—"}</td>
                       </tr>
@@ -725,51 +1337,68 @@ export default function AccessAndSettingsPage() {
             </div>
           </section>
 
-          <section className="gov-card">
-            <div className="gov-card-header">
-              <h2 className="gov-card-title">Reporting Cycle &amp; Mobile Integration Settings</h2>
+          <section>
+            <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
+              <h2 className="gov-card-title">Mobile &amp; Web Data Synchronization Endpoints</h2>
             </div>
-            <div className="gov-grid-2">
-              <div>
-                <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
-                  Active UNCCD Reporting Cycle
-                </label>
-                <select
-                  className="gov-select"
-                  style={{ width: "100%" }}
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value as ReportingPeriodOption)}
-                >
-                  <option value="2020-2023">2020–2023 (PRAIS 4 Active)</option>
-                  <option value="2000-2015">2000–2015 (UNCCD Baseline)</option>
-                  <option value="2022-2025">2022–2025 (Next Cycle)</option>
-                </select>
-              </div>
-              <div className="gov-kv-grid">
-                <div>
-                  <div className="gov-kv-label">Modular Mobile Endpoint</div>
-                  <div className="gov-kv-val gov-mono">POST /api/submit/modular</div>
-                </div>
-                <div>
-                  <div className="gov-kv-label">Android App ID</div>
-                  <div className="gov-kv-val gov-mono">gov.zw.ema.ldn</div>
-                </div>
-              </div>
+            <div className="gov-table-wrap" style={{ borderTop: "none", borderRadius: "0 0 4px 4px" }}>
+              <table className="gov-table">
+                <thead>
+                  <tr>
+                    <th>Dataset / Channel</th>
+                    <th>Endpoint</th>
+                    <th>Authentication</th>
+                    <th>Persistence Target</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Officer Sign-In &amp; Registration</td>
+                    <td className="gov-mono">POST /api/auth/login · /register</td>
+                    <td>HttpOnly Cookie + Mobile Bearer Token</td>
+                    <td>Supabase ldn.ema_users + Local fallback</td>
+                  </tr>
+                  <tr>
+                    <td>Land Cover &amp; Degradation (SO1)</td>
+                    <td className="gov-mono">POST /api/submit/ldn</td>
+                    <td>CORS + Optional Bearer Attribution</td>
+                    <td>Supabase ldn.ldn_validations + Cache</td>
+                  </tr>
+                  <tr>
+                    <td>Soil Core &amp; Lab SOC (SO1-3)</td>
+                    <td className="gov-mono">POST /api/submit/soil</td>
+                    <td>CORS + Optional Bearer Attribution</td>
+                    <td>Supabase ldn.soil_samples + Cache</td>
+                  </tr>
+                  <tr>
+                    <td>Drylands &amp; ILUP (SO2/SO3)</td>
+                    <td className="gov-mono">POST /api/submit/drylands</td>
+                    <td>CORS + Optional Bearer Attribution</td>
+                    <td>Supabase ldn.drylands_observations + Cache</td>
+                  </tr>
+                  <tr>
+                    <td>Pressures &amp; Restoration (SO4/SO5)</td>
+                    <td className="gov-mono">POST /api/submit/modular</td>
+                    <td>CORS + Optional Bearer Attribution</td>
+                    <td>Supabase ldn.modular_submissions + Cache</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
         </div>
       )}
 
-      {/* TAB 4: SECURITY AUDIT LOG (ADMIN) */}
+      {/* TAB 4: SECURITY AUDIT LOG */}
       {activeTab === "audit" && (
         !isRealAdmin ? (
           <div className="gov-alert gov-alert-amber">
-            Sign in with an <strong>ICT / DBA</strong> administrator account (<code>admin@ema.co.zw</code>) to inspect the security and access audit log.
+            Sign in with an <strong>ICT / DBA Administrator</strong> account to view the Security Audit Log.
           </div>
         ) : (
           <section>
             <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
-              <h2 className="gov-card-title">Security &amp; Access Audit Log ({auditEvents.length})</h2>
+              <h2 className="gov-card-title">Security &amp; Sync Audit Trail ({auditEvents.length})</h2>
               <button type="button" className="gov-btn gov-btn-sm" onClick={loadAudit} disabled={auditLoading}>
                 Refresh
               </button>
@@ -781,43 +1410,31 @@ export default function AccessAndSettingsPage() {
                     <th>Timestamp</th>
                     <th>Event</th>
                     <th>Actor</th>
-                    <th>Role</th>
                     <th>Target</th>
                     <th>Detail</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {auditEvents.length === 0 ? (
+                  {auditEvents.map((ev) => (
+                    <tr key={ev.id}>
+                      <td className="gov-mono" style={{ fontSize: 11.5 }}>
+                        {new Date(ev.timestamp).toLocaleString()}
+                      </td>
+                      <td className="gov-mono" style={{ fontSize: 11.5 }}>{ev.action}</td>
+                      <td>
+                        <div className="gov-mono" style={{ fontSize: 11.5 }}>{ev.actor_email}</div>
+                        <div style={{ fontSize: 11, color: "#52606d" }}>{ev.actor_role}</div>
+                      </td>
+                      <td className="gov-mono" style={{ fontSize: 11.5 }}>{ev.target ?? "—"}</td>
+                      <td style={{ fontSize: 12.5 }}>{ev.detail}</td>
+                    </tr>
+                  ))}
+                  {auditEvents.length === 0 && (
                     <tr>
-                      <td colSpan={6} style={{ textAlign: "center", padding: 20, color: "#52606d" }}>
-                        No security events logged yet.
+                      <td colSpan={5} style={{ textAlign: "center", color: "#52606d", padding: 20 }}>
+                        No audit events recorded yet.
                       </td>
                     </tr>
-                  ) : (
-                    auditEvents.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="gov-mono" style={{ fontSize: 11 }}>
-                          {new Date(ev.timestamp).toLocaleString()}
-                        </td>
-                        <td>
-                          <span
-                            className={`gov-badge ${
-                              ev.action === "login_failed" || ev.action === "user_deleted"
-                                ? "gov-badge-red"
-                                : ev.action === "login_success" || ev.action === "user_created"
-                                  ? "gov-badge-green"
-                                  : "gov-badge-slate"
-                            }`}
-                          >
-                            {ev.action}
-                          </span>
-                        </td>
-                        <td className="gov-mono">{ev.actor_email}</td>
-                        <td>{ev.actor_role}</td>
-                        <td className="gov-mono">{ev.target ?? "—"}</td>
-                        <td>{ev.detail}</td>
-                      </tr>
-                    ))
                   )}
                 </tbody>
               </table>

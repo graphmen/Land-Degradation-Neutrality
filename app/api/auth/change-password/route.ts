@@ -11,7 +11,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const session = await getSessionUser();
+  const session = await getSessionUser(req);
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }

@@ -2,19 +2,36 @@ import { Preferences } from "@capacitor/preferences";
 
 export interface EnumeratorProfile {
   enumeratorName: string;
+  email: string;
+  role: string;
+  station: string;
+  phone: string;
   team: string;
   province: string;
   district: string;
   ward: string;
   apiBaseUrl: string;
+  authToken: string;
+  authenticated: boolean;
 }
 
 const STORAGE_KEY = "ema_ldn_enumerator_profile_v1";
 
-export const DEFAULT_API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_TELEMETRY_URL ||
-  "http://localhost:3001";
+function detectDefaultApiBaseUrl(): string {
+  const envUrl =
+    import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_TELEMETRY_URL;
+  if (envUrl) return envUrl;
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1")
+  ) {
+    return "http://localhost:3000";
+  }
+  return "https://land-degradation-neutrality.vercel.app";
+}
+
+export const DEFAULT_API_BASE_URL = detectDefaultApiBaseUrl();
 
 export const ZIMBABWE_PROVINCE_DISTRICTS: Record<string, string[]> = {
   Bulawayo: ["Bulawayo"],
@@ -83,18 +100,29 @@ export const ZIMBABWE_PROVINCE_DISTRICTS: Record<string, string[]> = {
 
 export const EMPTY_PROFILE: EnumeratorProfile = {
   enumeratorName: "",
+  email: "",
+  role: "",
+  station: "",
+  phone: "",
   team: "",
   province: "",
   district: "",
   ward: "",
   apiBaseUrl: DEFAULT_API_BASE_URL,
+  authToken: "",
+  authenticated: false,
 };
 
 export async function loadEnumeratorProfile(): Promise<EnumeratorProfile> {
   try {
     const { value } = await Preferences.get({ key: STORAGE_KEY });
     if (value) {
-      return { ...EMPTY_PROFILE, ...(JSON.parse(value) as Partial<EnumeratorProfile>) };
+      const parsed = JSON.parse(value) as Partial<EnumeratorProfile>;
+      return {
+        ...EMPTY_PROFILE,
+        ...parsed,
+        apiBaseUrl: parsed.apiBaseUrl || DEFAULT_API_BASE_URL,
+      };
     }
   } catch {
     // Fallback to localStorage on web preview
@@ -102,7 +130,12 @@ export async function loadEnumeratorProfile(): Promise<EnumeratorProfile> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return { ...EMPTY_PROFILE, ...(JSON.parse(raw) as Partial<EnumeratorProfile>) };
+      const parsed = JSON.parse(raw) as Partial<EnumeratorProfile>;
+      return {
+        ...EMPTY_PROFILE,
+        ...parsed,
+        apiBaseUrl: parsed.apiBaseUrl || DEFAULT_API_BASE_URL,
+      };
     }
   } catch {
     // ignore
