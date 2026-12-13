@@ -211,7 +211,9 @@ export default function TrainingResourcesPage() {
         <div
           style={{
             background: "#ffffff",
-            border: "1px solid #d1d5db",
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: "#d1d5db",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -276,7 +278,9 @@ export default function TrainingResourcesPage() {
         <div
           style={{
             background: "#ffffff",
-            border: "1px solid #d1d5db",
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: "#d1d5db",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -329,7 +333,9 @@ export default function TrainingResourcesPage() {
         <div
           style={{
             background: "#ffffff",
-            border: "1px solid #d1d5db",
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: "#d1d5db",
             borderRadius: 6,
             padding: 20,
             display: "flex",
@@ -616,7 +622,9 @@ export default function TrainingResourcesPage() {
               key={rp.role}
               style={{
                 background: "#f8faf9",
-                border: "1px solid #d1d5db",
+                borderWidth: 1,
+                borderStyle: "solid",
+                borderColor: "#d1d5db",
                 borderRadius: 6,
                 padding: 14,
               }}
