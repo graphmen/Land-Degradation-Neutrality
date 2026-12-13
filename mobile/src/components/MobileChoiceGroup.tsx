@@ -67,7 +67,7 @@ interface MultiChoiceProps {
   label: string;
   values: string[];
   options: (string | ChoiceOption)[];
-  columns?: 1 | 2;
+  columns?: 1 | 2 | 3;
   onChange: (values: string[]) => void;
 }
 

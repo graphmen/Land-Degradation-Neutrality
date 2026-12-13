@@ -10,6 +10,8 @@ import {
   getDrylandsErosionSeverityOptions,
 } from "../lib/code-lists";
 import { loadEnumeratorProfile } from "../lib/enumerator-profile";
+import MobilePickList from "./MobilePickList";
+import { MobileMultiChoice, MobileSingleChoice } from "./MobileChoiceGroup";
 
 interface DrylandsFormProps {
   onSuccess: (message: string) => void;
@@ -233,14 +235,6 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
     }
   };
 
-  const toggleListValue = (list: string[], setList: (v: string[]) => void, value: string) => {
-    if (list.includes(value)) {
-      setList(list.filter(item => item !== value));
-    } else {
-      setList([...list, value]);
-    }
-  };
-
   const handleSave = async () => {
     if (!enumerator || !ward || !village || !gps) {
       onError("Please fill in all Administrative details (Enumerator, Ward, Village, GPS) before saving.");
@@ -334,7 +328,7 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
       {/* STEP 1: ADMINISTRATIVE */}
       {step === 1 && (
         <div className="mobile-card">
-          <h3>🏜️ Admin & Area Info (Step 1/4)</h3>
+          <h3>Admin &amp; Area Info (Step 1/4)</h3>
           <p className="card-desc">Record surveyor identity and geographic boundaries.</p>
           
           <div className="form-group">
@@ -361,48 +355,45 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             <label className="form-label">GPS coordinates (Lat Lng Alt Acc) *</label>
             <div style={{ display: "flex", gap: "6px" }}>
               <input type="text" className="form-input" placeholder="Tap marker to query GPS" value={gps} readOnly />
-              <button onClick={captureGps} disabled={loadingGps} className="btn-secondary" style={{ width: "45px", padding: 0 }}>
+              <button type="button" onClick={captureGps} disabled={loadingGps} className="btn-secondary" style={{ width: "45px", padding: 0 }}>
                 {loadingGps ? <RefreshCw size={14} className="sync-icon-spin" /> : <MapPin size={14} />}
               </button>
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Area Type (Select all that apply)</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {AREA_TYPES.map(at => (
-                <button
-                  type="button"
-                  key={at}
-                  onClick={() => toggleListValue(areaType, setAreaType, at)}
-                  className={`btn-select-pill ${areaType.includes(at) ? "active" : ""}`}
-                >
-                  {at}
-                </button>
-              ))}
+          <MobileMultiChoice
+            label="Area Type (Select all that apply)"
+            values={areaType}
+            options={AREA_TYPES}
+            columns={2}
+            onChange={setAreaType}
+          />
+          {areaType.includes("Other") && (
+            <div className="form-group" style={{ marginTop: -6 }}>
+              <input type="text" className="form-input" placeholder="Please specify area type..." value={areaTypeOther} onChange={(e) => setAreaTypeOther(e.target.value)} />
             </div>
-            {areaType.includes("Other") && (
-              <input type="text" className="form-input" style={{ marginTop: 6 }} placeholder="Please specify area type..." value={areaTypeOther} onChange={(e) => setAreaTypeOther(e.target.value)} />
-            )}
-          </div>
+          )}
         </div>
       )}
 
       {/* STEP 2: SOIL & WATER */}
       {step === 2 && (
         <div className="mobile-card">
-          <h3>💧 Soil & Water Profile (Step 2/4)</h3>
+          <h3>Soil &amp; Water Profile (Step 2/4)</h3>
           <p className="card-desc">Assess soil conditions, proximity to key water sources, and quality indicators.</p>
 
-          <div className="form-group">
-            <label className="form-label">Dominant Soil Type *</label>
-            <select className="form-input form-select" value={dominantSoil} onChange={(e) => setDominantSoil(e.target.value)}>
-              {SOIL_TYPES.map(st => <option key={st} value={st}>{st}</option>)}
-            </select>
-            {dominantSoil === "Other" && (
-              <input type="text" className="form-input" style={{ marginTop: 6 }} placeholder="Please specify soil type..." value={dominantSoilOther} onChange={(e) => setDominantSoilOther(e.target.value)} />
-            )}
-          </div>
+          <MobilePickList
+            label="Dominant Soil Type"
+            value={dominantSoil}
+            required
+            options={SOIL_TYPES}
+            onChange={setDominantSoil}
+          />
+          {dominantSoil === "Other" && (
+            <div className="form-group" style={{ marginTop: -6 }}>
+              <input type="text" className="form-input" placeholder="Please specify soil type..." value={dominantSoilOther} onChange={(e) => setDominantSoilOther(e.target.value)} />
+            </div>
+          )}
 
           <div className="form-group">
             <label className="form-label">Distance to Nearest River (meters)</label>
@@ -419,60 +410,46 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             <input type="number" className="form-input" value={distRoad} onChange={(e) => setDistRoad(Number(e.target.value))} />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Water Sources Present</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {WATER_SOURCES.map(ws => (
-                <button
-                  type="button"
-                  key={ws}
-                  onClick={() => toggleListValue(waterSources, setWaterSources, ws)}
-                  className={`btn-select-pill ${waterSources.includes(ws) ? "active" : ""}`}
-                >
-                  {ws}
-                </button>
-              ))}
+          <MobileMultiChoice
+            label="Water Sources Present"
+            values={waterSources}
+            options={WATER_SOURCES}
+            columns={2}
+            onChange={setWaterSources}
+          />
+          {waterSources.includes("Other") && (
+            <div className="form-group" style={{ marginTop: -6 }}>
+              <input type="text" className="form-input" placeholder="Please specify water source..." value={waterSourcesOther} onChange={(e) => setWaterSourcesOther(e.target.value)} />
             </div>
-            {waterSources.includes("Other") && (
-              <input type="text" className="form-input" style={{ marginTop: 6 }} placeholder="Please specify water source..." value={waterSourcesOther} onChange={(e) => setWaterSourcesOther(e.target.value)} />
-            )}
-          </div>
+          )}
+
+          <MobileMultiChoice
+            label="Water Quality Visual Assessment"
+            values={waterQuality}
+            options={WATER_QUALITIES}
+            columns={2}
+            onChange={setWaterQuality}
+          />
+
+          <MobileSingleChoice
+            label="Is there evidence of siltation?"
+            value={evidenceSiltation}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setEvidenceSiltation}
+          />
+
+          <MobileSingleChoice
+            label="Is cultivation happening inside the wetland?"
+            value={wetlandCultivation}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setWetlandCultivation}
+          />
 
           <div className="form-group">
-            <label className="form-label">Water Quality Visual Assessment</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {WATER_QUALITIES.map(wq => (
-                <button
-                  type="button"
-                  key={wq}
-                  onClick={() => toggleListValue(waterQuality, setWaterQuality, wq)}
-                  className={`btn-select-pill ${waterQuality.includes(wq) ? "active" : ""}`}
-                >
-                  {wq}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Is there evidence of siltation?</label>
-            <select className="form-input form-select" style={{ width: "100px" }} value={evidenceSiltation} onChange={(e) => setEvidenceSiltation(e.target.value)}>
-              <option value="No">No</option>
-              <option value="Yes">Yes</option>
-            </select>
-          </div>
-
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Is cultivation happening inside the wetland?</label>
-            <select className="form-input form-select" style={{ width: "100px" }} value={wetlandCultivation} onChange={(e) => setWetlandCultivation(e.target.value)}>
-              <option value="No">No</option>
-              <option value="Yes">Yes</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Water & Hydrological Notes</label>
-            <textarea className="form-input" style={{ height: "60px" }} placeholder="Describe flows, degradation or use conflicts..." value={waterNotes} onChange={(e) => setWaterNotes(e.target.value)} />
+            <label className="form-label">Water &amp; Hydrological Notes</label>
+            <textarea className="form-input" style={{ height: "64px" }} placeholder="Describe flows, degradation or use conflicts..." value={waterNotes} onChange={(e) => setWaterNotes(e.target.value)} />
           </div>
         </div>
       )}
@@ -480,15 +457,17 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
       {/* STEP 3: VEGETATION & EROSION */}
       {step === 3 && (
         <div className="mobile-card">
-          <h3>🌿 Vegetation & Erosion (Step 3/4)</h3>
-          <p className="card-desc">Evaluate the land cover health, invasive plant expansion, and soil erosion severity.</p>
+          <h3>Vegetation &amp; Erosion (Step 3/4)</h3>
+          <p className="card-desc">Evaluate land cover health, invasive plant expansion, and soil erosion severity.</p>
 
-          <div className="form-group">
-            <label className="form-label">Vegetation Condition *</label>
-            <select className="form-input form-select" value={vegCondition} onChange={(e) => setVegCondition(e.target.value)}>
-              {VEG_CONDITIONS.map(vc => <option key={vc} value={vc}>{vc}</option>)}
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Vegetation Condition"
+            value={vegCondition}
+            required
+            options={VEG_CONDITIONS}
+            columns={1}
+            onChange={setVegCondition}
+          />
 
           <div className="form-group">
             <label className="form-label">Vegetation Condition Details</label>
@@ -500,13 +479,13 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             <input type="range" className="form-input" min="0" max="100" value={estimatedVegCover} onChange={(e) => setEstimatedVegCover(Number(e.target.value))} />
           </div>
 
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Are invasive species present?</label>
-            <select className="form-input form-select" style={{ width: "100px" }} value={invasiveSpecies} onChange={(e) => setInvasiveSpecies(e.target.value)}>
-              <option value="No">No</option>
-              <option value="Yes">Yes</option>
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Are invasive species present?"
+            value={invasiveSpecies}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setInvasiveSpecies}
+          />
 
           {invasiveSpecies === "Yes" && (
             <div className="form-group">
@@ -515,90 +494,69 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             </div>
           )}
 
-          <div className="form-group">
-            <label className="form-label">Current Land Cover Types</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {LAND_COVERS.map(lc => (
-                <button
-                  type="button"
-                  key={lc}
-                  onClick={() => toggleListValue(currentLandCovers, setCurrentLandCovers, lc)}
-                  className={`btn-select-pill ${currentLandCovers.includes(lc) ? "active" : ""}`}
-                >
-                  {lc}
-                </button>
-              ))}
+          <MobileMultiChoice
+            label="Current Land Cover Types"
+            values={currentLandCovers}
+            options={LAND_COVERS}
+            columns={2}
+            onChange={setCurrentLandCovers}
+          />
+          {currentLandCovers.includes("Other") && (
+            <div className="form-group" style={{ marginTop: -6 }}>
+              <input type="text" className="form-input" placeholder="Specify land cover..." value={currentLandCoverOther} onChange={(e) => setCurrentLandCoverOther(e.target.value)} />
             </div>
-            {currentLandCovers.includes("Other") && (
-              <input type="text" className="form-input" style={{ marginTop: 6 }} placeholder="Specify land cover..." value={currentLandCoverOther} onChange={(e) => setCurrentLandCoverOther(e.target.value)} />
-            )}
-          </div>
+          )}
 
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Is soil erosion active?</label>
-            <select className="form-input form-select" style={{ width: "100px" }} value={soilErosionPresent} onChange={(e) => setSoilErosionPresent(e.target.value)}>
-              <option value="No">No</option>
-              <option value="Yes">Yes</option>
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Is soil erosion active?"
+            value={soilErosionPresent}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setSoilErosionPresent}
+          />
 
           {soilErosionPresent === "Yes" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "10px", border: "1px solid var(--border-color)", borderRadius: 6, background: "rgba(0,0,0,0.05)" }}>
-              <div className="form-group">
-                <label className="form-label">Type of Erosion Active</label>
-                <div style={{ display: "flex", gap: 6, margin: "4px 0" }}>
-                  {EROSION_TYPES.map(et => (
-                    <button
-                      type="button"
-                      key={et}
-                      onClick={() => toggleListValue(typeOfErosion, setTypeOfErosion, et)}
-                      className={`btn-select-pill ${typeOfErosion.includes(et) ? "active" : ""}`}
-                      style={{ flex: 1 }}
-                    >
-                      {et}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", border: "1px solid #d5dce0", borderRadius: 8, background: "#f8fafc" }}>
+              <MobileMultiChoice
+                label="Type of Erosion Active"
+                values={typeOfErosion}
+                options={EROSION_TYPES}
+                columns={3}
+                onChange={setTypeOfErosion}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Erosion Severity Level</label>
-                <select className="form-input form-select" value={erosionSeverity} onChange={(e) => setErosionSeverity(e.target.value)}>
-                  {EROSION_SEVERITIES.map(es => <option key={es} value={es}>{es}</option>)}
-                </select>
-              </div>
+              <MobilePickList
+                label="Erosion Severity Level"
+                value={erosionSeverity}
+                options={EROSION_SEVERITIES}
+                onChange={setErosionSeverity}
+              />
 
               <div className="form-group">
                 <label className="form-label">Gully Dimensions (if Gully selected)</label>
                 <input type="text" className="form-input" placeholder="Length: Xm, Width: Ym, Depth: Zm" value={gullyDimensions} onChange={(e) => setGullyDimensions(e.target.value)} />
               </div>
 
-              <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <label className="form-label" style={{ marginBottom: 0 }}>Is the erosion area expanding?</label>
-                <select className="form-input form-select" style={{ width: "100px" }} value={erosionExpanding} onChange={(e) => setErosionExpanding(e.target.value)}>
-                  <option value="No">No</option>
-                  <option value="Yes">Yes</option>
-                </select>
-              </div>
+              <MobileSingleChoice
+                label="Is the erosion area expanding?"
+                value={erosionExpanding}
+                options={["No", "Yes"]}
+                columns={2}
+                onChange={setErosionExpanding}
+              />
 
-              <div className="form-group">
-                <label className="form-label">Key Infrastructure/Assets Threatened</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-                  {["Cropland", "Grazing Land", "Wetland", "Homestead", "School/Clinic", "Other"].map(a => (
-                    <button
-                      type="button"
-                      key={a}
-                      onClick={() => toggleListValue(assetsThreatened, setAssetsThreatened, a)}
-                      className={`btn-select-pill ${assetsThreatened.includes(a) ? "active" : ""}`}
-                    >
-                      {a}
-                    </button>
-                  ))}
+              <MobileMultiChoice
+                label="Key Infrastructure / Assets Threatened"
+                values={assetsThreatened}
+                options={["Cropland", "Grazing Land", "Wetland", "Homestead", "School/Clinic", "Other"]}
+                columns={2}
+                onChange={setAssetsThreatened}
+              />
+              {assetsThreatened.includes("Other") && (
+                <div className="form-group" style={{ marginTop: -6 }}>
+                  <input type="text" className="form-input" placeholder="Specify infrastructure..." value={assetsThreatenedOther} onChange={(e) => setAssetsThreatenedOther(e.target.value)} />
                 </div>
-                {assetsThreatened.includes("Other") && (
-                  <input type="text" className="form-input" style={{ marginTop: 6 }} placeholder="Specify infrastructure..." value={assetsThreatenedOther} onChange={(e) => setAssetsThreatenedOther(e.target.value)} />
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -607,115 +565,86 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
       {/* STEP 4: IMPACT & RECOMMENDATIONS */}
       {step === 4 && (
         <div className="mobile-card">
-          <h3>🛠️ Climate & Recommendations (Step 4/4)</h3>
+          <h3>Climate &amp; Recommendations (Step 4/4)</h3>
           <p className="card-desc">Evaluate drought indices, livelihood factors, and proposed interventions.</p>
 
-          <div className="form-group">
-            <label className="form-label">Climate Change Vulnerability Indicators</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {CLIMATE_INDICATORS.map(cci => (
-                <button
-                  type="button"
-                  key={cci}
-                  onClick={() => toggleListValue(climateIndicators, setClimateIndicators, cci)}
-                  className={`btn-select-pill ${climateIndicators.includes(cci) ? "active" : ""}`}
-                >
-                  {cci}
-                </button>
-              ))}
+          <MobileMultiChoice
+            label="Climate Change Vulnerability Indicators"
+            values={climateIndicators}
+            options={CLIMATE_INDICATORS}
+            columns={2}
+            onChange={setClimateIndicators}
+          />
+          {climateIndicators.includes("Other") && (
+            <div className="form-group" style={{ marginTop: -6 }}>
+              <input type="text" className="form-input" placeholder="Specify climate indicator..." value={climateOther} onChange={(e) => setClimateOther(e.target.value)} />
             </div>
-          </div>
+          )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "10px", margin: "10px 0" }}>
-            <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 0 }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Is this site flood prone?</label>
-              <select className="form-input form-select" style={{ width: "90px" }} value={siteFloodProne} onChange={(e) => setSiteFloodProne(e.target.value)}>
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </div>
-            
-            <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 0 }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Evidence of recent fire?</label>
-              <select className="form-input form-select" style={{ width: "90px" }} value={evidenceFire} onChange={(e) => setEvidenceFire(e.target.value)}>
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </div>
-            
-            <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 0 }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Signs of drought stress?</label>
-              <select className="form-input form-select" style={{ width: "90px" }} value={signsDrought} onChange={(e) => setSignsDrought(e.target.value)}>
-                <option value="No">No</option>
-                <option value="Yes">Yes</option>
-              </select>
-            </div>
-          </div>
+          <MobileSingleChoice
+            label="Is this site flood prone?"
+            value={siteFloodProne}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setSiteFloodProne}
+          />
 
-          <div className="form-group">
-            <label className="form-label">Dominant Livelihoods</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {LIVELIHOODS.map(l => (
-                <button
-                  type="button"
-                  key={l}
-                  onClick={() => toggleListValue(dominantLivelihoods, setDominantLivelihoods, l)}
-                  className={`btn-select-pill ${dominantLivelihoods.includes(l) ? "active" : ""}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MobileSingleChoice
+            label="Evidence of recent fire?"
+            value={evidenceFire}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setEvidenceFire}
+          />
 
-          <div className="form-group">
-            <label className="form-label">Grazing Pressure Status</label>
-            <div style={{ display: "flex", gap: 6, margin: "4px 0" }}>
-              {GRAZING_PRESSURES.map(gp => (
-                <button
-                  type="button"
-                  key={gp}
-                  onClick={() => toggleListValue(grazingPressure, setGrazingPressure, gp)}
-                  className={`btn-select-pill ${grazingPressure.includes(gp) ? "active" : ""}`}
-                  style={{ flex: 1 }}
-                >
-                  {gp}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MobileSingleChoice
+            label="Signs of drought stress?"
+            value={signsDrought}
+            options={["No", "Yes"]}
+            columns={2}
+            onChange={setSignsDrought}
+          />
 
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Are land use conflicts observed?</label>
-            <div style={{ display: "flex", gap: 4 }}>
-              {LAND_CONFLICTS.map(c => (
-                <button
-                  type="button"
-                  key={c}
-                  onClick={() => toggleListValue(landConflicts, setLandConflicts, c)}
-                  className={`btn-select-pill ${landConflicts.includes(c) ? "active" : ""}`}
-                  style={{ fontSize: "10px", padding: "4px 8px" }}
-                >
-                  {c.split(" ")[0]}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MobileMultiChoice
+            label="Dominant Livelihoods"
+            values={dominantLivelihoods}
+            options={LIVELIHOODS}
+            columns={2}
+            onChange={setDominantLivelihoods}
+          />
 
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Are land uses compatible?</label>
-            <select className="form-input form-select" style={{ width: "120px" }} value={landUseCompatible} onChange={(e) => setLandUseCompatible(e.target.value)}>
-              <option value="Yes">Yes</option>
-              <option value="Partially">Partially</option>
-              <option value="No">No</option>
-            </select>
-          </div>
+          <MobileMultiChoice
+            label="Grazing Pressure Status"
+            values={grazingPressure}
+            options={GRAZING_PRESSURES}
+            columns={3}
+            onChange={setGrazingPressure}
+          />
 
-          <div className="form-group" style={{ borderTop: "1px solid var(--border-color)", paddingTop: 10 }}>
-            <label className="form-label">Priority Intervention Level</label>
-            <select className="form-input form-select" value={priorityLevel} onChange={(e) => setPriorityLevel(e.target.value)}>
-              {PRIORITY_LEVELS.map(pl => <option key={pl} value={pl}>{pl}</option>)}
-            </select>
+          <MobileMultiChoice
+            label="Observed Land Use Conflicts"
+            values={landConflicts}
+            options={LAND_CONFLICTS}
+            columns={2}
+            onChange={setLandConflicts}
+          />
+
+          <MobileSingleChoice
+            label="Are land uses compatible?"
+            value={landUseCompatible}
+            options={["Yes", "Partially", "No"]}
+            columns={3}
+            onChange={setLandUseCompatible}
+          />
+
+          <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 12, marginTop: 4 }}>
+            <MobileSingleChoice
+              label="Priority Intervention Level"
+              value={priorityLevel}
+              options={PRIORITY_LEVELS}
+              columns={1}
+              onChange={setPriorityLevel}
+            />
           </div>
 
           <div className="form-group">
@@ -723,37 +652,30 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             <input type="text" className="form-input" placeholder="Why is this priority category designated?" value={priorityExplanation} onChange={(e) => setPriorityExplanation(e.target.value)} />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Recommended Interventions</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, margin: "4px 0" }}>
-              {INTERVENTIONS.map(i => (
-                <button
-                  type="button"
-                  key={i}
-                  onClick={() => toggleListValue(recommendedInterventions, setRecommendedInterventions, i)}
-                  className={`btn-select-pill ${recommendedInterventions.includes(i) ? "active" : ""}`}
-                >
-                  {i}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MobileMultiChoice
+            label="Recommended Interventions"
+            values={recommendedInterventions}
+            options={INTERVENTIONS}
+            columns={2}
+            onChange={setRecommendedInterventions}
+          />
 
           <div className="form-group">
-            <label className="form-label">Interventions & Execution Notes</label>
-            <textarea className="form-input" style={{ height: "50px" }} placeholder="Describe structural works or timelines..." value={interventionNotes} onChange={(e) => setInterventionNotes(e.target.value)} />
+            <label className="form-label">Interventions &amp; Execution Notes</label>
+            <textarea className="form-input" style={{ height: "54px" }} placeholder="Describe structural works or timelines..." value={interventionNotes} onChange={(e) => setInterventionNotes(e.target.value)} />
           </div>
 
-          <div className="form-group" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label className="form-label" style={{ marginBottom: 0 }}>Cost Category</label>
-            <select className="form-input form-select" style={{ width: "120px" }} value={costCategory} onChange={(e) => setCostCategory(e.target.value)}>
-              {COST_CATEGORIES.map(cc => <option key={cc} value={cc}>{cc}</option>)}
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Cost Category"
+            value={costCategory}
+            options={COST_CATEGORIES}
+            columns={3}
+            onChange={setCostCategory}
+          />
 
           <div className="form-group">
-            <label className="form-label">Additional Observations/Notes</label>
-            <textarea className="form-input" style={{ height: "50px" }} placeholder="Veld conditions, slope profiles..." value={additionalNotes} onChange={(e) => setAdditionalNotes(e.target.value)} />
+            <label className="form-label">Additional Observations / Notes</label>
+            <textarea className="form-input" style={{ height: "54px" }} placeholder="Veld conditions, slope profiles..." value={additionalNotes} onChange={(e) => setAdditionalNotes(e.target.value)} />
           </div>
         </div>
       )}
@@ -761,13 +683,14 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
       {/* Navigation Wizard Buttons */}
       <div style={{ display: "flex", gap: "12px", marginTop: "10px" }}>
         {step > 1 && (
-          <button className="btn-secondary" style={{ flex: 1 }} onClick={() => setStep(s => s - 1)}>
+          <button type="button" className="btn-secondary" style={{ flex: 1 }} onClick={() => setStep(s => s - 1)}>
             <ChevronLeft size={16} /> Back
           </button>
         )}
         
         {step < 4 ? (
           <button 
+            type="button"
             className="btn-primary" 
             style={{ flex: 2 }} 
             onClick={() => setStep(s => s + 1)}
@@ -776,7 +699,7 @@ export default function DrylandsForm({ onSuccess, onError, onNavigateToQueue, ed
             Next <ChevronRight size={16} />
           </button>
         ) : (
-          <button className="btn-primary" style={{ flex: 2, background: "linear-gradient(135deg, var(--accent-gold) 0%, #b45309 100%)", color: "#122218", fontWeight: 700 }} onClick={handleSave}>
+          <button type="button" className="btn-primary" style={{ flex: 2 }} onClick={handleSave}>
             <Save size={16} /> {editingDraftId ? "Update Dryland Assessment" : "Save Dryland Assessment"}
           </button>
         )}

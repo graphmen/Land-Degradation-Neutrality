@@ -24,6 +24,7 @@ import {
 import { loadEnumeratorProfile } from "../lib/enumerator-profile";
 import GpsPolygonCapture from "./GpsPolygonCapture";
 import MobilePickList from "./MobilePickList";
+import { MobileMultiChoice, MobileSingleChoice } from "./MobileChoiceGroup";
 import type { SpatialGeometry } from "../lib/submission-envelope";
 
 interface LdnFormProps {
@@ -202,25 +203,6 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
     }
   };
 
-  // Checkbox select handlers
-  const handleCheckboxChange = (val: string, group: "signs" | "tree") => {
-    if (group === "signs") {
-      setSignsEro(prev => {
-        if (prev.includes(val)) {
-          const next = prev.filter(x => x !== val);
-          // If uncutting trees, remove reasons
-          if (val === "trecut") setTree([]);
-          return next;
-        }
-        return [...prev.filter(x => x !== "none"), val];
-      });
-    } else {
-      setTree(prev => 
-        prev.includes(val) ? prev.filter(x => x !== val) : [...prev, val]
-      );
-    }
-  };
-
   // Validate current step
   const canGoNext = () => {
     if (step === 1) {
@@ -377,15 +359,14 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
             onChange={setLandcov}
           />
 
-          <div className="form-group">
-            <label className="form-label">Land Use Type *</label>
-            <select className="form-input form-select" value={landus} onChange={(e) => setLandus(e.target.value)}>
-              <option value="">-- Select Type --</option>
-              {LAND_USE_OPTIONS.map((lu) => (
-                <option key={lu.code} value={lu.label}>{lu.label}</option>
-              ))}
-            </select>
-          </div>
+          <MobilePickList
+            label="Land Use Type"
+            value={landus}
+            required
+            placeholder="Select Type..."
+            options={LAND_USE_OPTIONS.map((lu) => lu.label)}
+            onChange={setLandus}
+          />
 
           {getLdnLandUseCode(landus) === "other" && (
             <div className="form-group">
@@ -394,15 +375,17 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
             </div>
           )}
 
-          <div className="form-group">
-            <label className="form-label">Does LULC match Collect Earth Reference?</label>
-            <select className="form-input form-select" value={lndmat} onChange={(e) => setLndmat(e.target.value)}>
-              <option value="">-- Select Option --</option>
-              <option value="yes">Yes, complete match</option>
-              <option value="no">No, complete mismatch</option>
-              <option value="part">Partially matches</option>
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Does LULC match Collect Earth Reference?"
+            value={lndmat}
+            columns={1}
+            options={[
+              { value: "yes", label: "Yes, complete match" },
+              { value: "part", label: "Partially matches" },
+              { value: "no", label: "No, complete mismatch" },
+            ]}
+            onChange={setLndmat}
+          />
 
           {(lndmat === "no" || lndmat === "part") && (
             <div className="form-group">
@@ -420,61 +403,39 @@ export default function LdnForm({ onSuccess, onError, onNavigateToQueue, editing
           </h3>
           <p className="card-desc">Record vegetation cover, erosion markers, tree loss drivers, and site photo.</p>
 
-          <div className="form-group">
-            <label className="form-label">Qualify vegetation cover</label>
-            <select className="form-input form-select" value={vegCov} onChange={(e) => setVegCov(e.target.value)}>
-              <option value="">-- Select Quality --</option>
-              {VEG_COVERS.map(vc => <option key={vc} value={vc}>{vc}</option>)}
-            </select>
-          </div>
+          <MobilePickList
+            label="Qualify Vegetation Cover"
+            value={vegCov}
+            placeholder="Select Quality..."
+            options={VEG_COVERS}
+            onChange={setVegCov}
+          />
 
-          <div className="form-group">
-            <label className="form-label">Signs of Degradation (Multi-select)</label>
-            <div className="form-checkbox-group">
-              {DEGRADATION_SIGNS.map(item => {
-                const checked = signsEro.includes(item.val);
-                return (
-                  <label key={item.val} className={`checkbox-label ${checked ? "checked" : ""}`}>
-                    <input 
-                      type="checkbox" 
-                      checked={checked} 
-                      onChange={() => handleCheckboxChange(item.val, "signs")} 
-                    />
-                    {item.label}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+          <MobileMultiChoice
+            label="Signs of Degradation (Select all that apply)"
+            values={signsEro}
+            options={DEGRADATION_SIGNS.map((item) => ({ value: item.val, label: item.label }))}
+            columns={2}
+            onChange={setSignsEro}
+          />
 
           {signsEro.includes("trecut") && (
-            <div className="form-group">
-              <label className="form-label">Causes of Tree Loss (Multi-select) *</label>
-              <div className="form-checkbox-group">
-                {TREE_LOSS_CAUSES.map(item => {
-                  const checked = tree.includes(item.val);
-                  return (
-                    <label key={item.val} className={`checkbox-label ${checked ? "checked" : ""}`}>
-                      <input 
-                        type="checkbox" 
-                        checked={checked} 
-                        onChange={() => handleCheckboxChange(item.val, "tree")} 
-                      />
-                      {item.label}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
+            <MobileMultiChoice
+              label="Causes of Tree Loss (Select all that apply) *"
+              values={tree}
+              options={TREE_LOSS_CAUSES.map((item) => ({ value: item.val, label: item.label }))}
+              columns={2}
+              onChange={setTree}
+            />
           )}
 
-          <div className="form-group">
-            <label className="form-label">Degradation Severity Level</label>
-            <select className="form-input form-select" value={sev} onChange={(e) => setSev(e.target.value)}>
-              <option value="">-- Select Severity --</option>
-              {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
+          <MobileSingleChoice
+            label="Degradation Severity Level"
+            value={sev}
+            options={SEVERITIES}
+            columns={2}
+            onChange={setSev}
+          />
 
           <div className="form-group">
             <label className="form-label">Surveyor notes / Other comments</label>
