@@ -2,8 +2,6 @@ import { useState, useEffect } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  FlaskConical,
-  Layers,
   Plus,
   Save,
   Trash,
@@ -20,6 +18,8 @@ import {
 } from "../lib/code-lists";
 import { loadEnumeratorProfile } from "../lib/enumerator-profile";
 import GpsPolygonCapture from "./GpsPolygonCapture";
+import MobilePickList from "./MobilePickList";
+import MunsellColorSelector from "./MunsellColorSelector";
 import type { SpatialGeometry } from "../lib/submission-envelope";
 
 interface SoilFormProps {
@@ -204,34 +204,32 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
       {/* Step Panels */}
       {step === 1 && (
         <div className="mobile-card">
-          <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <FlaskConical size={18} color="#043016" /> Soil Site Info — SO1-3 (Step 1/2)
+          <h3 style={{ color: "#133a27" }}>
+            Soil Site Info — SO1-3 (Step 1/2)
           </h3>
           <p className="card-desc">Record administrative location and sampling team details.</p>
           
-          <div className="form-group">
-            <label className="form-label">Province *</label>
-            <select className="form-input form-select" value={province} onChange={(e) => {
-              setProvince(e.target.value);
+          <MobilePickList
+            label="Province"
+            value={province}
+            required
+            placeholder="Select Province..."
+            options={Object.keys(PROVINCE_DISTRICTS)}
+            onChange={(val) => {
+              setProvince(val);
               setDist("");
-            }}>
-              <option value="">-- Select Province --</option>
-              {Object.keys(PROVINCE_DISTRICTS).map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
+            }}
+          />
 
-          <div className="form-group">
-            <label className="form-label">District *</label>
-            <select 
-              className="form-input form-select" 
-              value={dist} 
-              onChange={(e) => setDist(e.target.value)}
-              disabled={!province}
-            >
-              <option value="">{province ? "-- Select District --" : "-- Select Province First --"}</option>
-              {province && PROVINCE_DISTRICTS[province].map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
+          <MobilePickList
+            label="District"
+            value={dist}
+            required
+            disabled={!province}
+            placeholder={province ? "Select District..." : "Select Province First"}
+            options={province ? PROVINCE_DISTRICTS[province] : []}
+            onChange={setDist}
+          />
 
           <div className="form-group">
             <label className="form-label">Ward Number</label>
@@ -253,8 +251,8 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
       {step === 2 && (
         <div className="mobile-card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           <div>
-            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Layers size={18} color="#043016" /> Soil Cores &amp; Lab SOC Tags (Step 2/2)
+            <h3 style={{ color: "#133a27" }}>
+              Soil Cores &amp; Lab SOC Tags (Step 2/2)
             </h3>
             <p className="card-desc">Add one or more 0–30 cm soil cores and bag tags for EMA Lab SOC linkage.</p>
           </div>
@@ -292,16 +290,17 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
           <div style={{ padding: "14px", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", background: "rgba(255,255,255,0.01)", display: "flex", flexDirection: "column", gap: "12px" }}>
             <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-primary)" }}>Add New Soil Core</div>
             
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Sample Location *</label>
-              <select className="form-input form-select" value={samloc} onChange={(e) => setSamloc(e.target.value)}>
-                <option value="">-- Select Location --</option>
-                {LOCATIONS.map(l => <option key={l.val} value={l.val}>{l.label}</option>)}
-              </select>
-            </div>
+            <MobilePickList
+              label="Sample Location"
+              value={samloc}
+              required
+              placeholder="Select Location..."
+              options={LOCATIONS.map((l) => ({ value: l.val, label: l.label }))}
+              onChange={setSamloc}
+            />
 
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Core GPS Coordinates *</label>
+              <label className="form-label">Core GPS Coordinates *</label>
               <GpsPolygonCapture
                 value={coreGeom}
                 onChange={handleCoreGeomChange}
@@ -309,9 +308,9 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div className="form-grid-2">
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label" style={{ fontSize: "10px" }}>Lab Bag Tag / Sample Ref</label>
+                <label className="form-label">Lab Bag Tag / Ref</label>
                 <input
                   type="text"
                   className="form-input"
@@ -321,7 +320,7 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
                 />
               </div>
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label" style={{ fontSize: "10px" }}>EMA Lab # (Optional)</label>
+                <label className="form-label">EMA Lab # (Optional)</label>
                 <input
                   type="text"
                   className="form-input"
@@ -333,34 +332,32 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
             </div>
 
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Depth of core (cm)</label>
+              <label className="form-label">Depth of Core (cm)</label>
               <input type="number" className="form-input" value={dep} onChange={(e) => setDep(Number(e.target.value))} />
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Soil color (e.g. 10YR 3/2)</label>
-              <input type="text" className="form-input" placeholder="RGB or Munsell Color" value={col} onChange={(e) => setCol(e.target.value)} />
-            </div>
+            <MunsellColorSelector
+              value={col}
+              onChange={setCol}
+              onError={onError}
+            />
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Moisture Status</label>
-              <select className="form-input form-select" value={moisture} onChange={(e) => setMoisture(e.target.value)}>
-                <option value="">-- Select Moisture --</option>
-                {MOISTURE_LEVELS.map((m) => (
-                  <option key={m.code} value={m.code}>{m.label}</option>
-                ))}
-              </select>
-            </div>
+            <MobilePickList
+              label="Moisture Status"
+              value={moisture}
+              placeholder="Select Moisture..."
+              options={MOISTURE_LEVELS.map((m) => ({ value: m.code, label: m.label }))}
+              onChange={setMoisture}
+            />
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: "10px" }}>Soil Texture *</label>
-              <select className="form-input form-select" value={tex} onChange={(e) => setTex(e.target.value)}>
-                <option value="">-- Select Texture --</option>
-                {getSoilTextureOptions().map((t) => (
-                  <option key={t.code} value={t.code}>{t.label}</option>
-                ))}
-              </select>
-            </div>
+            <MobilePickList
+              label="Soil Texture"
+              value={tex}
+              required
+              placeholder="Select Texture..."
+              options={getSoilTextureOptions().map((t) => ({ value: t.code, label: t.label }))}
+              onChange={setTex}
+            />
 
             <button className="btn-secondary" style={{ marginTop: "6px", gap: "6px", display: "flex", alignItems: "center", justifyContent: "center", border: "1px solid var(--border-active)", color: "var(--text-accent)" }} onClick={addCoreSample}>
               <Plus size={14} /> Add Core to List
@@ -387,7 +384,7 @@ export default function SoilForm({ onSuccess, onError, onNavigateToQueue, editin
             Next <ChevronRight size={16} />
           </button>
         ) : (
-          <button className="btn-primary" style={{ flex: 2, background: "linear-gradient(135deg, #10b981 0%, #047857 100%)" }} onClick={handleSave}>
+          <button className="btn-primary" style={{ flex: 2 }} onClick={handleSave}>
             <Save size={16} /> {editingDraftId ? "Update Soil Core Survey" : "Save Soil Core Survey"}
           </button>
         )}

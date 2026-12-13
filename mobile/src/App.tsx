@@ -2,19 +2,15 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
-  ChevronRight,
   ClipboardList,
-  FlaskConical,
   Home,
-  Lock,
   RefreshCw,
   Save,
   ShieldCheck,
-  Sprout,
   Trash2,
   Trees,
-  UploadCloud,
   User,
   Wifi,
   WifiOff,
@@ -28,6 +24,7 @@ import InterventionForm from "./components/InterventionForm";
 import DraftQueue from "./components/DraftQueue";
 import WelcomeScreen from "./components/WelcomeScreen";
 import MobilePickList from "./components/MobilePickList";
+import ModuleGlyph from "./components/ModuleGlyphs";
 import { getDrylandsDrafts, getLdnDrafts, getSoilDrafts } from "./lib/db";
 import {
   deleteModularSubmission,
@@ -53,14 +50,6 @@ type ToastState = {
   type: "success" | "error";
   message: string;
 } | null;
-
-const MODULE_ICONS: Record<ModuleId, typeof Trees> = {
-  so1_land_cover: Trees,
-  so1_soil_soc: FlaskConical,
-  pressures: AlertTriangle,
-  so4_interventions: ShieldCheck,
-  drylands_ilup: Sprout,
-};
 
 export default function App() {
   const [showWelcome, setShowWelcome] = useState(true);
@@ -235,17 +224,27 @@ export default function App() {
     <div className="mobile-app-shell">
       {/* Official EMA Top App Bar */}
       <header className="mobile-header">
-        <div
+        <button
+          type="button"
           className="mobile-logo-group"
-          style={{ cursor: "pointer" }}
-          onClick={() => setActiveTab("home")}
+          style={{
+            cursor: "pointer",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            color: "#ffffff",
+            textAlign: "left",
+          }}
+          onClick={() => setShowWelcome(true)}
+          title="Back to Home"
         >
+          <ArrowLeft size={18} color="#d6e4da" />
           <img src="/ema-logo.png" alt="EMA Zimbabwe" className="mobile-logo-img" />
           <div>
             <div className="mobile-header-title">EMA LDN Field</div>
-            <div className="mobile-header-subtitle">Republic of Zimbabwe · UNCCD</div>
+            <div className="mobile-header-subtitle">Back to Home</div>
           </div>
-        </div>
+        </button>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span
@@ -255,7 +254,7 @@ export default function App() {
               gap: 5,
               fontSize: 11,
               fontWeight: 600,
-              color: online ? "#a7f3d0" : "#fde68a",
+              color: online ? "#a7f3d0" : "#cbd5e1",
             }}
           >
             {online ? <Wifi size={13} /> : <WifiOff size={13} />}
@@ -322,104 +321,53 @@ export default function App() {
 
       {/* Main Scrollable Area */}
       <main className="mobile-content">
-        {/* HOME — CLEAN NATIVE FIELD MODULE LIST */}
+        {/* HOME — CLEAN 2-COLUMN FIELD SURVEY MODULE GRID */}
         {activeTab === "home" && (
-          <div style={{ maxWidth: 640, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* Compact Status Bar: Officer + Sync Queue */}
-            <div className="field-list">
-              <button
-                type="button"
-                className="field-list-row"
-                onClick={() => setActiveTab("profile")}
-              >
-                <div className="field-list-icon">
-                  <User size={17} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>
-                    {profile.enumeratorName || "Set Officer Profile"}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
-                    {profile.district
-                      ? `${profile.district}${profile.province ? `, ${profile.province}` : ""}${
-                          profile.team ? ` · ${profile.team}` : ""
-                        }`
-                      : "Configure default province, district & team"}
-                  </div>
-                </div>
-                <ChevronRight size={16} color="#7c8f83" />
-              </button>
-
-              <button
-                type="button"
-                className="field-list-row"
-                onClick={() => setActiveTab("queue")}
-              >
-                <div
-                  className="field-list-icon"
-                  style={{
-                    background: totalPending > 0 ? "#fef3c7" : "#e6f4ea",
-                    color: totalPending > 0 ? "#b45309" : "#0b4f2a",
+          <div style={{ maxWidth: 640, margin: "0 auto" }}>
+            <div className="field-section-label">Data Collection Forms</div>
+            <div className="module-grid">
+              {MODULE_REGISTRY.map((mod) => (
+                <button
+                  key={mod.id}
+                  type="button"
+                  className="module-tile"
+                  onClick={() => {
+                    setEditingDraft(null);
+                    setActiveTab(mod.id);
                   }}
                 >
-                  <UploadCloud size={17} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>
-                    {totalPending > 0
-                      ? `${totalPending} Pending Sync`
-                      : "All Submissions Synced"}
+                  <div className="module-tile-top">
+                    <ModuleGlyph id={mod.id} size={40} />
+                    <span className="module-tile-code">{mod.unccdTag}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
-                    Offline queue · Tap to review or upload
+                  <div>
+                    <div className="module-tile-title">{mod.title}</div>
+                    <div className="module-tile-desc">{mod.description}</div>
                   </div>
-                </div>
-                <ChevronRight size={16} color="#7c8f83" />
-              </button>
-            </div>
+                </button>
+              ))}
 
-            {/* Field Data Collection Modules */}
-            <div>
-              <div className="field-section-label">Data Collection Forms</div>
-              <div className="field-list">
-                {MODULE_REGISTRY.map((mod) => {
-                  const Icon = MODULE_ICONS[mod.id];
-                  return (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      className="field-list-row"
-                      onClick={() => {
-                        setEditingDraft(null);
-                        setActiveTab(mod.id);
-                      }}
-                    >
-                      <div className="field-list-icon">
-                        <Icon size={18} />
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-                          <span>{mod.title}</span>
-                          {mod.restricted && <Lock size={12} color="#b42318" />}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            color: "var(--text-muted)",
-                            marginTop: 2,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {mod.unccdTag} · {mod.description}
-                        </div>
-                      </div>
-                      <ChevronRight size={16} color="#7c8f83" />
-                    </button>
-                  );
-                })}
-              </div>
+              {/* 6th Tile: Sync Queue (completes balanced 2x3 grid) */}
+              <button
+                type="button"
+                className="module-tile"
+                onClick={() => setActiveTab("queue")}
+              >
+                <div className="module-tile-top">
+                  <ModuleGlyph id="queue" size={40} />
+                  <span className="module-tile-code">
+                    {totalPending > 0 ? `${totalPending} PENDING` : "SYNCED"}
+                  </span>
+                </div>
+                <div>
+                  <div className="module-tile-title">Sync Queue</div>
+                  <div className="module-tile-desc">
+                    {totalPending > 0
+                      ? `${totalPending} record(s) awaiting upload`
+                      : "Review & upload offline records"}
+                  </div>
+                </div>
+              </button>
             </div>
           </div>
         )}

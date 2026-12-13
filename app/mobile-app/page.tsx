@@ -53,7 +53,7 @@ export default function MobileAppDownloadPage() {
             download="EMA_Zimbabwe_LDN_Mobile.apk"
             className="gov-btn gov-btn-primary"
           >
-            Download Android APK (32.1 MB)
+            Download Android APK (6.8 MB)
           </a>
           <Link href="/submit-data" className="gov-btn">
             Submit Data on Web
@@ -66,14 +66,14 @@ export default function MobileAppDownloadPage() {
         <div className="gov-kpi-cell">
           <span className="gov-metric-label">Package</span>
           <span className="gov-metric-value" style={{ fontSize: 18 }}>
-            gov.zw.ema.ldn
+            gov.zw.ema.ldn.field
           </span>
           <span className="gov-metric-sub">Android 8.0+ (APK)</span>
         </div>
         <div className="gov-kpi-cell">
           <span className="gov-metric-label">Release Version</span>
           <span className="gov-metric-value" style={{ fontSize: 18 }}>
-            v2.0 Modular
+            v3.2 Release
           </span>
           <span className="gov-metric-sub">5 SO1–SO5 field modules</span>
         </div>
@@ -137,11 +137,11 @@ export default function MobileAppDownloadPage() {
               </tr>
               <tr>
                 <td style={{ color: "#52606d" }}>File Size</td>
-                <td className="gov-mono">32.1 MB</td>
+                <td className="gov-mono">6.84 MB</td>
               </tr>
               <tr>
                 <td style={{ color: "#52606d" }}>Application ID</td>
-                <td className="gov-mono">gov.zw.ema.ldn</td>
+                <td className="gov-mono">gov.zw.ema.ldn.field</td>
               </tr>
               <tr>
                 <td style={{ color: "#52606d" }}>Device Permissions</td>
