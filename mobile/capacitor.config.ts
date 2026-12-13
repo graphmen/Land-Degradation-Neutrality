@@ -1,7 +1,7 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'gov.zw.ema.ldn',
+  appId: 'gov.zw.ema.ldn.field',
   appName: 'EMA Zimbabwe LDN',
   webDir: 'dist',
   server: {
