@@ -73,7 +73,7 @@ export default function MobileAppDownloadPage() {
         <div className="gov-kpi-cell">
           <span className="gov-metric-label">Release Version</span>
           <span className="gov-metric-value" style={{ fontSize: 18 }}>
-            v3.4 Release
+            v3.5 Release
           </span>
           <span className="gov-metric-sub">5 SO1–SO5 field modules</span>
         </div>
@@ -116,8 +116,8 @@ export default function MobileAppDownloadPage() {
               <em>Install unknown apps</em> for your browser or file manager, then tap <strong>Install</strong>.
             </li>
             <li>
-              <strong>Configure Officer Profile:</strong> Open <strong>EMA Zimbabwe LDN</strong>, tap the{" "}
-              <strong>Profile</strong> icon in the top right, and enter your Name, Team ID, default Province, District, and the live EMA Platform API URL.
+              <strong>Sign In or Register:</strong> Open <strong>EMA Zimbabwe LDN</strong>, tap{" "}
+              <strong>Account</strong> in the top right, and sign in with your approved EMA email and password (or submit a new account registration for administrator approval).
             </li>
             <li>
               <strong>Capture Offline &amp; Sync:</strong> Collect observations, GPS points, walked polygons, and site photos anywhere in the field. When back in network coverage, open <strong>Queue</strong> and tap <strong>Sync</strong>.

@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
 export interface EnumeratorProfile {
@@ -17,21 +18,29 @@ export interface EnumeratorProfile {
 
 const STORAGE_KEY = "ema_ldn_enumerator_profile_v1";
 
-function detectDefaultApiBaseUrl(): string {
-  const envUrl =
-    import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_TELEMETRY_URL;
-  if (envUrl) return envUrl;
+export const PRODUCTION_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_TELEMETRY_URL ||
+  "https://land-degradation-neutrality.vercel.app";
+
+function resolveApiBaseUrl(): string {
+  // On native Android/iOS (Capacitor), NEVER use localhost — always connect to the live EMA server
+  if (Capacitor.isNativePlatform()) {
+    return PRODUCTION_API_BASE_URL;
+  }
+  // Only use local dev server when previewing in desktop browser on Vite dev port
   if (
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1")
+      window.location.hostname === "127.0.0.1") &&
+    window.location.port === "5173"
   ) {
     return "http://localhost:3000";
   }
-  return "https://land-degradation-neutrality.vercel.app";
+  return PRODUCTION_API_BASE_URL;
 }
 
-export const DEFAULT_API_BASE_URL = detectDefaultApiBaseUrl();
+export const DEFAULT_API_BASE_URL = resolveApiBaseUrl();
 
 export const ZIMBABWE_PROVINCE_DISTRICTS: Record<string, string[]> = {
   Bulawayo: ["Bulawayo"],
@@ -113,16 +122,20 @@ export const EMPTY_PROFILE: EnumeratorProfile = {
   authenticated: false,
 };
 
+function sanitizeLoadedProfile(parsed: Partial<EnumeratorProfile>): EnumeratorProfile {
+  return {
+    ...EMPTY_PROFILE,
+    ...parsed,
+    // Always enforce the managed platform server URL (prevents stale localhost values on phones)
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+  };
+}
+
 export async function loadEnumeratorProfile(): Promise<EnumeratorProfile> {
   try {
     const { value } = await Preferences.get({ key: STORAGE_KEY });
     if (value) {
-      const parsed = JSON.parse(value) as Partial<EnumeratorProfile>;
-      return {
-        ...EMPTY_PROFILE,
-        ...parsed,
-        apiBaseUrl: parsed.apiBaseUrl || DEFAULT_API_BASE_URL,
-      };
+      return sanitizeLoadedProfile(JSON.parse(value) as Partial<EnumeratorProfile>);
     }
   } catch {
     // Fallback to localStorage on web preview
@@ -130,12 +143,7 @@ export async function loadEnumeratorProfile(): Promise<EnumeratorProfile> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<EnumeratorProfile>;
-      return {
-        ...EMPTY_PROFILE,
-        ...parsed,
-        apiBaseUrl: parsed.apiBaseUrl || DEFAULT_API_BASE_URL,
-      };
+      return sanitizeLoadedProfile(JSON.parse(raw) as Partial<EnumeratorProfile>);
     }
   } catch {
     // ignore
@@ -144,7 +152,10 @@ export async function loadEnumeratorProfile(): Promise<EnumeratorProfile> {
 }
 
 export async function saveEnumeratorProfile(profile: EnumeratorProfile): Promise<void> {
-  const payload = JSON.stringify(profile);
+  const payload = JSON.stringify({
+    ...profile,
+    apiBaseUrl: DEFAULT_API_BASE_URL,
+  });
   try {
     await Preferences.set({ key: STORAGE_KEY, value: payload });
   } catch {

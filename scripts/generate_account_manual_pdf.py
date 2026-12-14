@@ -258,8 +258,7 @@ HTML = """<!DOCTYPE html>
 <h3>Option B — Register Inside the Android Mobile App</h3>
 <ol>
   <li>Open <strong>EMA LDN Field</strong> on your Android phone and tap the <strong>Account</strong> button in the top-right corner of the Welcome screen.</li>
-  <li>Verify the <strong>EMA National Server URL</strong> at the bottom of the screen (default: live EMA HTTPS portal URL) and tap <strong>Test Server Connection</strong>.</li>
-  <li>Tap the <strong>Register</strong> tab, complete your details (Name, Official Email, Phone, Team ID, Province, District, Role, Password), and tap <strong>Submit Account Request</strong>.</li>
+  <li>Tap the <strong>Register</strong> tab, complete your details (Name, Email, Phone, Province, District, Office/Organization, Role, Password), and tap <strong>Create Account</strong>.</li>
   <li>Wait for ICT Administrator approval, then switch to the <strong>Sign In</strong> tab and sign in with your email and password.</li>
 </ol>
 
@@ -321,7 +320,7 @@ HTML = """<!DOCTYPE html>
 
 <h2>5. Mobile Sign-In, Offline Capture &amp; Data Synchronization</h2>
 <ol>
-  <li><strong>Sign In Once While Online:</strong> Open <strong>Account</strong> in the Android app, confirm the HTTPS Server URL, and sign in with your approved email and password. Your Name, Province, District, Team ID, and Role automatically populate all field forms.</li>
+  <li><strong>Sign In Once While Online:</strong> Open <strong>Account</strong> in the Android app and sign in with your approved email and password. The app connects automatically to the EMA National Platform and populates your Name, Province, District, Team ID, and Role on all field forms.</li>
   <li><strong>Collect Data Completely Offline:</strong> In remote wards with zero mobile signal, capture Land Cover &amp; Degradation, Soil Cores (Physical Chart or Camera Munsell), Pressures, Restoration polygons, and Drylands ILUP forms. Every draft is stored safely in local IndexedDB storage on the phone.</li>
   <li><strong>Synchronize When Back in Coverage:</strong> Open the <strong>Queue</strong> tab (bottom bar or Welcome screen). Tap <strong>Sync Pending</strong> for Modular forms (Pressures / Restoration) and <strong>Sync Core Drafts</strong> for Land Cover, Soil Core, and Drylands. The app attaches your authenticated Bearer token so every record is attributed to your officer account in the National Platform and logged in the Audit Trail.</li>
 </ol>
@@ -350,9 +349,9 @@ HTML = """<!DOCTYPE html>
       <td>ICT Admin opens <strong>User Directory &amp; Roles</strong> and clicks <strong>Approve</strong>.</td>
     </tr>
     <tr>
-      <td><em>"Cannot reach server"</em> on Mobile App</td>
-      <td>Incorrect Server URL or phone has no internet access.</td>
-      <td>Open <strong>Account</strong>, verify the HTTPS URL (no trailing slash), and tap <strong>Test Server Connection</strong>.</td>
+      <td><em>"Unable to reach EMA services"</em> on Mobile App</td>
+      <td>Phone has no active mobile data or Wi-Fi connection.</td>
+      <td>Continue capturing drafts offline; once signal returns, open <strong>Queue</strong> and tap <strong>Sync</strong>.</td>
     </tr>
     <tr>
       <td><em>"Account is suspended"</em></td>

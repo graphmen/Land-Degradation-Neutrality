@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { LogIn, LogOut, Save, ShieldCheck, UserPlus, Wifi } from "lucide-react";
+import { LogIn, LogOut, Save, ShieldCheck, UserPlus } from "lucide-react";
 import MobilePickList from "./MobilePickList";
 import {
+  DEFAULT_API_BASE_URL,
   ZIMBABWE_PROVINCE_DISTRICTS,
   saveEnumeratorProfile,
   type EnumeratorProfile,
@@ -36,7 +37,6 @@ export default function MobileAccountPanel({
   onError,
 }: MobileAccountPanelProps) {
   const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
-  const [testingConn, setTestingConn] = useState(false);
   const [savingDefaults, setSavingDefaults] = useState(false);
 
   // Sign-in form
@@ -49,47 +49,18 @@ export default function MobileAccountPanel({
   const [regEmail, setRegEmail] = useState("");
   const [regPhone, setRegPhone] = useState("");
   const [regTeam, setRegTeam] = useState("");
-  const [regProvince, setRegProvince] = useState(profile.province || "Harare");
+  const [regProvince, setRegProvince] = useState(profile.province || "");
   const [regDistrict, setRegDistrict] = useState(profile.district || "");
-  const [regStation, setRegStation] = useState("EMA District Office");
+  const [regStation, setRegStation] = useState("");
   const [regRole, setRegRole] = useState("district_verifier");
   const [regPw, setRegPw] = useState("");
   const [regConfirmPw, setRegConfirmPw] = useState("");
   const [registering, setRegistering] = useState(false);
 
-  const serverUrl = (profile.apiBaseUrl || "").trim().replace(/\/$/, "");
-
-  const handleTestConnection = async () => {
-    if (!serverUrl) {
-      onError("Enter the EMA National Server URL first.");
-      return;
-    }
-    setTestingConn(true);
-    try {
-      const headers: Record<string, string> = {};
-      if (profile.authToken) headers.Authorization = `Bearer ${profile.authToken}`;
-      const res = await fetch(`${serverUrl}/api/auth/session`, { method: "GET", headers });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as { authenticated?: boolean; user?: { email?: string } };
-      if (json.authenticated && json.user?.email) {
-        onSuccess(`Connected to EMA server. Signed in as ${json.user.email}.`);
-      } else {
-        onSuccess(`Connected to EMA server (${serverUrl}).`);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Network unreachable";
-      onError(`Cannot reach ${serverUrl} (${msg}). Verify internet and HTTPS portal URL.`);
-    } finally {
-      setTestingConn(false);
-    }
-  };
+  const serverUrl = DEFAULT_API_BASE_URL.replace(/\/$/, "");
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!serverUrl) {
-      onError("Set the EMA National Server URL first.");
-      return;
-    }
     setSigningIn(true);
     try {
       const res = await fetch(`${serverUrl}/api/auth/login`, {
@@ -116,12 +87,13 @@ export default function MobileAccountPanel({
         };
       };
       if (!res.ok || !json.token || !json.user) {
-        onError(json.error || `Sign-in failed (HTTP ${res.status}).`);
+        onError(json.error || "Sign-in failed. Please check your email and password.");
         return;
       }
 
       const next: EnumeratorProfile = {
         ...profile,
+        apiBaseUrl: DEFAULT_API_BASE_URL,
         enumeratorName: json.user.full_name || profile.enumeratorName,
         email: json.user.email || email.trim().toLowerCase(),
         role: json.user.role || "district_verifier",
@@ -136,9 +108,9 @@ export default function MobileAccountPanel({
       await saveEnumeratorProfile(next);
       onProfileChange(next);
       setPassword("");
-      onSuccess(`Signed in as ${next.enumeratorName}. Ready for offline capture & sync.`);
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Network error while signing in.");
+      onSuccess(`Welcome, ${next.enumeratorName}. You are signed in.`);
+    } catch {
+      onError("Unable to reach EMA services. Please check your mobile data or Wi-Fi connection.");
     } finally {
       setSigningIn(false);
     }
@@ -146,8 +118,8 @@ export default function MobileAccountPanel({
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!serverUrl) {
-      onError("Set the EMA National Server URL first.");
+    if (!regProvince) {
+      onError("Please select your Province.");
       return;
     }
     if (regPw !== regConfirmPw) {
@@ -171,7 +143,7 @@ export default function MobileAccountPanel({
           team_id: regTeam.trim(),
           province: regProvince,
           district: regDistrict,
-          station: regStation.trim(),
+          station: regStation.trim() || "EMA District Office",
           role: regRole,
           password: regPw,
           registration_notes: "Registered via EMA Android Field App",
@@ -182,7 +154,7 @@ export default function MobileAccountPanel({
         message?: string;
       };
       if (!res.ok) {
-        onError(json.error || `Registration failed (HTTP ${res.status}).`);
+        onError(json.error || "Could not complete registration. Please try again.");
         return;
       }
 
@@ -191,15 +163,16 @@ export default function MobileAccountPanel({
       setRegEmail("");
       setRegPhone("");
       setRegTeam("");
+      setRegStation("");
       setRegPw("");
       setRegConfirmPw("");
       setAuthMode("signin");
       onSuccess(
         json.message ||
-          "Account request submitted. Once approved by EMA ICT Admin, sign in here."
+          "Registration submitted! You can sign in once the EMA Administrator approves your account."
       );
-    } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Network error during registration.");
+    } catch {
+      onError("Unable to reach EMA services. Please check your mobile data or Wi-Fi connection.");
     } finally {
       setRegistering(false);
     }
@@ -213,16 +186,17 @@ export default function MobileAccountPanel({
     };
     await saveEnumeratorProfile(next);
     onProfileChange(next);
-    onSuccess("Signed out on this device. Local field defaults preserved.");
+    onSuccess("Signed out.");
   };
 
   const handleSaveFieldDefaults = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingDefaults(true);
     try {
-      await saveEnumeratorProfile(profile);
-      onProfileChange(profile);
-      onSuccess("Field defaults and server URL saved.");
+      const next = { ...profile, apiBaseUrl: DEFAULT_API_BASE_URL };
+      await saveEnumeratorProfile(next);
+      onProfileChange(next);
+      onSuccess("Field defaults saved.");
     } finally {
       setSavingDefaults(false);
     }
@@ -230,7 +204,7 @@ export default function MobileAccountPanel({
 
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* 1. EMA OFFICER ACCOUNT STATUS / SIGN IN / REGISTER */}
+      {/* 1. ACCOUNT SIGN IN / REGISTER */}
       <div className="mobile-card" style={{ padding: 16 }}>
         {profile.authenticated && profile.authToken ? (
           <div>
@@ -257,7 +231,7 @@ export default function MobileAccountPanel({
                   background: "#f8fafc",
                 }}
               >
-                Signed In
+                Active
               </span>
             </div>
 
@@ -289,18 +263,18 @@ export default function MobileAccountPanel({
             </div>
 
             <p style={{ fontSize: 11.5, color: "#52606d", margin: "0 0 12px", lineHeight: 1.45 }}>
-              Your authenticated token is stored securely on this device. You can collect data offline and sync directly to the EMA National Platform when back in coverage.
+              You can collect field observations offline and sync automatically whenever mobile data or Wi-Fi is available.
             </p>
 
             <button type="button" className="btn-secondary" onClick={handleSignOut}>
-              <LogOut size={14} /> Sign Out of Account
+              <LogOut size={14} /> Sign Out
             </button>
           </div>
         ) : (
           <div>
-            <h2 style={{ fontSize: 16, marginBottom: 4 }}>EMA Officer Account</h2>
+            <h2 style={{ fontSize: 16, marginBottom: 4 }}>Officer Account</h2>
             <p className="card-desc" style={{ marginBottom: 12 }}>
-              Sign in with your EMA National Platform account, or register a new officer account for ICT approval.
+              Sign in with your EMA account, or register below for administrator approval.
             </p>
 
             {/* Clean Mode Switch */}
@@ -350,7 +324,7 @@ export default function MobileAccountPanel({
             {authMode === "signin" ? (
               <form onSubmit={handleSignIn}>
                 <div className="form-group">
-                  <label className="form-label">Official EMA Email *</label>
+                  <label className="form-label">Email Address *</label>
                   <input
                     type="email"
                     className="form-input"
@@ -373,7 +347,7 @@ export default function MobileAccountPanel({
                 </div>
                 <button type="submit" className="btn-primary" disabled={signingIn}>
                   <LogIn size={15} />
-                  {signingIn ? "Signing In..." : "Sign In to EMA Platform"}
+                  {signingIn ? "Signing In..." : "Sign In"}
                 </button>
               </form>
             ) : (
@@ -390,7 +364,7 @@ export default function MobileAccountPanel({
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Official Email *</label>
+                  <label className="form-label">Email Address *</label>
                   <input
                     type="email"
                     className="form-input"
@@ -410,19 +384,10 @@ export default function MobileAccountPanel({
                     onChange={(e) => setRegPhone(e.target.value)}
                   />
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Field Team ID</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. EMA-MAN-02"
-                    value={regTeam}
-                    onChange={(e) => setRegTeam(e.target.value)}
-                  />
-                </div>
                 <MobilePickList
-                  label="Province *"
+                  label="Province"
                   value={regProvince}
+                  required
                   options={Object.keys(ZIMBABWE_PROVINCE_DISTRICTS)}
                   placeholder="Select province..."
                   onChange={(val) => {
@@ -439,17 +404,29 @@ export default function MobileAccountPanel({
                   onChange={setRegDistrict}
                 />
                 <div className="form-group">
-                  <label className="form-label">Office / Station</label>
+                  <label className="form-label">Office / Organization</label>
                   <input
                     type="text"
                     className="form-input"
+                    placeholder="e.g. EMA District Office / AGRITEX"
                     value={regStation}
                     onChange={(e) => setRegStation(e.target.value)}
                   />
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Field Team ID (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. EMA-MAN-02"
+                    value={regTeam}
+                    onChange={(e) => setRegTeam(e.target.value)}
+                  />
+                </div>
                 <MobilePickList
-                  label="Requested Role *"
+                  label="Requested Role"
                   value={regRole}
+                  required
                   options={ROLE_OPTIONS}
                   onChange={setRegRole}
                 />
@@ -477,7 +454,7 @@ export default function MobileAccountPanel({
                 </div>
                 <button type="submit" className="btn-primary" disabled={registering}>
                   <UserPlus size={15} />
-                  {registering ? "Submitting Request..." : "Submit Account Request"}
+                  {registering ? "Submitting..." : "Create Account"}
                 </button>
               </form>
             )}
@@ -485,33 +462,12 @@ export default function MobileAccountPanel({
         )}
       </div>
 
-      {/* 2. SERVER URL & OFFLINE FIELD DEFAULTS */}
+      {/* 2. OFFLINE FIELD DEFAULTS */}
       <form onSubmit={handleSaveFieldDefaults} className="mobile-card" style={{ padding: 16 }}>
-        <h2 style={{ fontSize: 15, marginBottom: 4 }}>Server Connection &amp; Field Defaults</h2>
+        <h2 style={{ fontSize: 15, marginBottom: 4 }}>Field Form Defaults</h2>
         <p className="card-desc">
-          Pre-filled automatically on new field forms and used when syncing offline drafts.
+          Pre-filled automatically when you open a new survey form.
         </p>
-
-        <div className="form-group">
-          <label className="form-label">EMA National Server URL (HTTPS)</label>
-          <input
-            type="url"
-            className="form-input"
-            placeholder="https://land-degradation-neutrality.vercel.app"
-            value={profile.apiBaseUrl}
-            onChange={(e) => onProfileChange({ ...profile, apiBaseUrl: e.target.value })}
-          />
-          <button
-            type="button"
-            className="btn-secondary"
-            style={{ marginTop: 6 }}
-            disabled={testingConn}
-            onClick={handleTestConnection}
-          >
-            <Wifi size={14} />
-            {testingConn ? "Testing Connection..." : "Test Server Connection"}
-          </button>
-        </div>
 
         <div className="form-group">
           <label className="form-label">Officer Display Name</label>
