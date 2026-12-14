@@ -99,7 +99,16 @@ export default function AccessAndSettingsPage() {
   const [auditEvents, setAuditEvents] = useState<AccessLogEvent[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
-  const isRealAdmin = user?.role === "ict_dba";
+  const isSuperUser = user?.role === "ict_dba";
+  const [approveRoleOverrides, setApproveRoleOverrides] = useState<Record<string, EmaRole>>({});
+  const [copiedSql, setCopiedSql] = useState(false);
+
+  // If a non-super-user ever has a restricted tab active (e.g. after sign-out), revert to "account"
+  useEffect(() => {
+    if (!isSuperUser && (activeTab === "users" || activeTab === "audit")) {
+      setActiveTab("account");
+    }
+  }, [isSuperUser, activeTab]);
 
   const flash = (type: "ok" | "err", text: string) => {
     setNotice({ type, text });
@@ -117,7 +126,7 @@ export default function AccessAndSettingsPage() {
   }, [user]);
 
   const loadUsers = useCallback(async () => {
-    if (!isRealAdmin) return;
+    if (!isSuperUser) return;
     setUsersLoading(true);
     try {
       const res = await fetch("/api/admin/users", { cache: "no-store" });
@@ -132,10 +141,10 @@ export default function AccessAndSettingsPage() {
     } finally {
       setUsersLoading(false);
     }
-  }, [isRealAdmin]);
+  }, [isSuperUser]);
 
   const loadAudit = useCallback(async () => {
-    if (!isRealAdmin) return;
+    if (!isSuperUser) return;
     setAuditLoading(true);
     try {
       const res = await fetch("/api/admin/access-log", { cache: "no-store" });
@@ -146,18 +155,18 @@ export default function AccessAndSettingsPage() {
     } finally {
       setAuditLoading(false);
     }
-  }, [isRealAdmin]);
+  }, [isSuperUser]);
 
   useEffect(() => {
-    if (isRealAdmin) {
+    if (isSuperUser) {
       loadUsers();
     }
-  }, [isRealAdmin, loadUsers]);
+  }, [isSuperUser, loadUsers]);
 
   useEffect(() => {
-    if (activeTab === "users" && isRealAdmin) loadUsers();
-    if (activeTab === "audit" && isRealAdmin) loadAudit();
-  }, [activeTab, isRealAdmin, loadUsers, loadAudit]);
+    if (activeTab === "users" && isSuperUser) loadUsers();
+    if (activeTab === "audit" && isSuperUser) loadAudit();
+  }, [activeTab, isSuperUser, loadUsers, loadAudit]);
 
   const pendingUsers = useMemo(
     () => users.filter((u) => (u.status ?? (u.active ? "active" : "suspended")) === "pending"),
@@ -433,21 +442,27 @@ export default function AccessAndSettingsPage() {
         )}
       </div>
 
-      {/* Underlined Navigation Tabs */}
+      {/* Underlined Navigation Tabs — Account Management & Audit Log are visible ONLY to the Super User */}
       <div className="gov-tabs-bar" style={{ marginTop: -6 }}>
         {(
           [
-            { id: "account", label: user ? "My Account & Profile" : "Sign In / Register" },
-            {
-              id: "users",
-              label:
-                isRealAdmin && pendingUsers.length > 0
-                  ? `User Directory & Approvals (${pendingUsers.length} Pending)`
-                  : "User Directory & Roles",
-            },
-            { id: "permissions", label: "Permissions & Data Sync" },
-            { id: "audit", label: "Security Audit Log" },
-          ] as Array<{ id: TabId; label: string }>
+            { id: "account" as TabId, label: user ? "My Account & Profile" : "Sign In / Register" },
+            ...(isSuperUser
+              ? [
+                  {
+                    id: "users" as TabId,
+                    label:
+                      pendingUsers.length > 0
+                        ? `Account Management (${pendingUsers.length} Pending)`
+                        : "Account Management",
+                  },
+                ]
+              : []),
+            { id: "permissions" as TabId, label: "Permissions & Reporting Cycle" },
+            ...(isSuperUser
+              ? [{ id: "audit" as TabId, label: "Security Audit Log" }]
+              : []),
+          ]
         ).map((t) => {
           const active = activeTab === t.id;
           return (
@@ -825,7 +840,7 @@ export default function AccessAndSettingsPage() {
                   </div>
                 </form>
 
-                {isRealAdmin && (
+                {isSuperUser && (
                   <div style={{ marginTop: 16, paddingTop: 14, borderTop: "1px solid #e8ecef" }}>
                     <label className="gov-kv-label" style={{ display: "block", marginBottom: 4 }}>
                       Administrator Role Preview (Inspect UI as another role)
@@ -904,36 +919,89 @@ export default function AccessAndSettingsPage() {
         </div>
       )}
 
-      {/* TAB 2: USER DIRECTORY & APPROVALS (ADMIN) */}
-      {activeTab === "users" && (
-        !isRealAdmin ? (
-          <div className="gov-alert gov-alert-amber">
-            Sign in with an <strong>ICT / DBA Administrator</strong> account to review registration requests, provision new EMA officers, and manage roles.
+      {/* TAB 2: SUPER USER ACCOUNT MANAGEMENT CONSOLE */}
+      {activeTab === "users" && isSuperUser && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {/* Super User KPI Summary Strip */}
+          <div className="gov-kpi-strip">
+            <div className="gov-kpi-cell">
+              <span className="gov-metric-label">Total Accounts</span>
+              <span className="gov-metric-value">{users.length}</span>
+              <span className="gov-metric-sub">Registered Web &amp; Mobile</span>
+            </div>
+            <div className="gov-kpi-cell">
+              <span className="gov-metric-label">Pending Approval</span>
+              <span className="gov-metric-value" style={{ color: pendingUsers.length > 0 ? "#b45309" : "#133a27" }}>
+                {pendingUsers.length}
+              </span>
+              <span className="gov-metric-sub">Awaiting Super User review</span>
+            </div>
+            <div className="gov-kpi-cell">
+              <span className="gov-metric-label">Active Officers</span>
+              <span className="gov-metric-value">
+                {users.filter((u) => (u.status ?? (u.active ? "active" : "suspended")) === "active").length}
+              </span>
+              <span className="gov-metric-sub">Authorized for Web &amp; Mobile</span>
+            </div>
+            <div className="gov-kpi-cell">
+              <span className="gov-metric-label">Suspended / Declined</span>
+              <span className="gov-metric-value">
+                {users.filter((u) => {
+                  const st = u.status ?? (u.active ? "active" : "suspended");
+                  return st === "suspended" || st === "rejected";
+                }).length}
+              </span>
+              <span className="gov-metric-sub">Blocked from sign-in</span>
+            </div>
           </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            {/* Pending Approval Requests */}
-            {pendingUsers.length > 0 && (
-              <section className="gov-card" style={{ borderColor: "#005a2b" }}>
-                <div className="gov-card-header">
-                  <h2 className="gov-card-title">
-                    Pending Account Registration Requests ({pendingUsers.length})
-                  </h2>
-                  <span className="gov-badge gov-badge-amber">Action Required</span>
-                </div>
-                <div className="gov-table-wrap">
-                  <table className="gov-table">
-                    <thead>
-                      <tr>
-                        <th>Applicant</th>
-                        <th>Province / District / Team</th>
-                        <th>Requested Role</th>
-                        <th>Submitted</th>
-                        <th>Decision</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pendingUsers.map((u) => (
+
+          {storageMode !== "supabase" && (
+            <div className="gov-alert gov-alert-amber" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <strong>Cloud Persistence Notice:</strong> Accounts are currently using temporary server storage. Run <code>backend/migrations/006_ema_accounts_and_sync.sql</code> once in Supabase SQL Editor so all mobile &amp; web registrations persist permanently across deployments.
+              </div>
+              <button
+                type="button"
+                className="gov-btn gov-btn-sm"
+                onClick={async () => {
+                  const sql = `CREATE SCHEMA IF NOT EXISTS ldn;
+CREATE TABLE IF NOT EXISTS ldn.ema_users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, full_name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'district_verifier', status TEXT NOT NULL DEFAULT 'active', active BOOLEAN NOT NULL DEFAULT TRUE, station TEXT NOT NULL DEFAULT 'EMA Zimbabwe', province TEXT NOT NULL DEFAULT 'Harare', district TEXT NOT NULL DEFAULT '', team_id TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL, registration_notes TEXT NOT NULL DEFAULT '', approved_by TEXT, approved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_login_at TIMESTAMPTZ);
+CREATE TABLE IF NOT EXISTS ldn.ema_access_log (id TEXT PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), action TEXT NOT NULL, actor_email TEXT NOT NULL, actor_role TEXT NOT NULL, target TEXT, detail TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS ldn.modular_submissions (submission_id TEXT PRIMARY KEY, module_id TEXT NOT NULL, submitted_by TEXT, province TEXT, district TEXT, verification_status TEXT NOT NULL DEFAULT 'submitted', payload JSONB NOT NULL, received_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`;
+                  await navigator.clipboard.writeText(sql);
+                  setCopiedSql(true);
+                  setTimeout(() => setCopiedSql(false), 2500);
+                }}
+              >
+                {copiedSql ? "SQL Copied!" : "Copy Supabase SQL"}
+              </button>
+            </div>
+          )}
+
+          {/* Pending Approval Requests */}
+          {pendingUsers.length > 0 && (
+            <section className="gov-card" style={{ borderColor: "#005a2b" }}>
+              <div className="gov-card-header">
+                <h2 className="gov-card-title">
+                  Pending Account Registration Requests ({pendingUsers.length})
+                </h2>
+                <span className="gov-badge gov-badge-amber">Super User Review Required</span>
+              </div>
+              <div className="gov-table-wrap">
+                <table className="gov-table">
+                  <thead>
+                    <tr>
+                      <th>Applicant</th>
+                      <th>Province / District / Station</th>
+                      <th>Assign Role</th>
+                      <th>Submitted</th>
+                      <th>Decision</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingUsers.map((u) => {
+                      const chosenRole = approveRoleOverrides[u.id] ?? u.role;
+                      return (
                         <tr key={u.id}>
                           <td>
                             <div style={{ fontWeight: 600 }}>{u.full_name}</div>
@@ -947,11 +1015,27 @@ export default function AccessAndSettingsPage() {
                             </div>
                             {u.registration_notes && (
                               <div style={{ fontSize: 11.5, color: "#334155", marginTop: 2 }}>
-                                Note: {u.registration_notes}
+                                {u.registration_notes}
                               </div>
                             )}
                           </td>
-                          <td>{EMA_ROLE_META[u.role]?.label ?? u.role}</td>
+                          <td>
+                            <select
+                              className="gov-select"
+                              style={{ fontSize: 12, padding: "4px 8px" }}
+                              value={chosenRole}
+                              onChange={(e) =>
+                                setApproveRoleOverrides((prev) => ({
+                                  ...prev,
+                                  [u.id]: e.target.value as EmaRole,
+                                }))
+                              }
+                            >
+                              {(Object.keys(EMA_ROLE_META) as EmaRole[]).map((k) => (
+                                <option key={k} value={k}>{EMA_ROLE_META[k].label}</option>
+                              ))}
+                            </select>
+                          </td>
                           <td className="gov-mono" style={{ fontSize: 11.5 }}>
                             {new Date(u.created_at).toLocaleDateString()}
                           </td>
@@ -963,8 +1047,8 @@ export default function AccessAndSettingsPage() {
                                 onClick={() =>
                                   handleUpdateUser(
                                     u.id,
-                                    { status: "active" },
-                                    `Approved and activated ${u.full_name} (${u.email}).`
+                                    { status: "active", role: chosenRole },
+                                    `Approved ${u.full_name} (${u.email}) as ${EMA_ROLE_META[chosenRole].label}.`
                                   )
                                 }
                               >
@@ -986,12 +1070,13 @@ export default function AccessAndSettingsPage() {
                             </div>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
             {/* Direct Provision Officer Form */}
             <section className="gov-card">
@@ -1265,7 +1350,6 @@ export default function AccessAndSettingsPage() {
               </div>
             </section>
           </div>
-        )
       )}
 
       {/* TAB 3: PERMISSIONS & DATA SYNC */}
@@ -1379,13 +1463,8 @@ export default function AccessAndSettingsPage() {
         </div>
       )}
 
-      {/* TAB 4: SECURITY AUDIT LOG */}
-      {activeTab === "audit" && (
-        !isRealAdmin ? (
-          <div className="gov-alert gov-alert-amber">
-            Sign in with an <strong>ICT / DBA Administrator</strong> account to view the Security Audit Log.
-          </div>
-        ) : (
+      {/* TAB 4: SECURITY AUDIT LOG (SUPER USER ONLY) */}
+      {activeTab === "audit" && isSuperUser && (
           <section>
             <div className="gov-card-header" style={{ borderBottom: "2px solid #1a1f24", marginBottom: 0 }}>
               <h2 className="gov-card-title">Security &amp; Sync Audit Trail ({auditEvents.length})</h2>
@@ -1430,7 +1509,6 @@ export default function AccessAndSettingsPage() {
               </table>
             </div>
           </section>
-        )
       )}
     </>
   );

@@ -68,7 +68,7 @@ export const EMA_ROLE_META: Record<
     canAccessAdmin: false,
   },
   ict_dba: {
-    label: "ICT / DBA",
+    label: "Super User (ICT Admin)",
     canVerifyDistrict: true,
     canApproveOrLock: true,
     canViewRestrictedLayers: true,
