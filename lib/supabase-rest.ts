@@ -20,14 +20,18 @@ function withTimeoutSignal(ms = SUPABASE_TIMEOUT_MS): AbortSignal {
 }
 
 function ldnHeaders(key: string, extra?: Record<string, string>) {
-  return {
+  const headers: Record<string, string> = {
     apikey: key,
-    Authorization: `Bearer ${key}`,
     "Content-Type": "application/json",
     "Accept-Profile": "ldn",
     "Content-Profile": "ldn",
     ...extra,
   };
+  // Only legacy JWT keys (eyJ...) go in Authorization: Bearer; new sb_secret_ keys must ONLY use apikey
+  if (!key.startsWith("sb_secret_") && !key.startsWith("sb_publishable_")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
 }
 
 export async function supabaseInsertLdn(

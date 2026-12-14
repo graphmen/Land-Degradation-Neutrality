@@ -7,16 +7,19 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 
 async function supabaseFetch(table, rows) {
   const url = `${SUPABASE_URL}/rest/v1/${table}?on_conflict=kobo_id`;
+  const headers = {
+    'apikey': SUPABASE_KEY,
+    'Content-Type': 'application/json',
+    'Prefer': 'resolution=merge-duplicates',
+    'Accept-Profile': 'ldn',
+    'Content-Profile': 'ldn'
+  };
+  if (!SUPABASE_KEY.startsWith('sb_secret_') && !SUPABASE_KEY.startsWith('sb_publishable_')) {
+    headers['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+  }
   const res = await fetch(url, {
     method: 'POST',
-    headers: {
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates',
-      'Accept-Profile': 'ldn',
-      'Content-Profile': 'ldn'
-    },
+    headers,
     body: JSON.stringify(rows)
   });
   if (!res.ok) {
