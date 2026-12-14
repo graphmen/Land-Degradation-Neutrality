@@ -187,7 +187,7 @@ HTML = """<!DOCTYPE html>
   </div>
   <div class="meta-grid">
     <div class="meta-box"><div class="lbl">Platform</div><div class="val">Zimbabwe LDN Web &amp; Mobile</div></div>
-    <div class="meta-box"><div class="lbl">Version</div><div class="val">Release v3.3 (2026)</div></div>
+    <div class="meta-box"><div class="lbl">Version</div><div class="val">Release v3.5 (2026)</div></div>
     <div class="meta-box"><div class="lbl">Audience</div><div class="val">EMA Staff &amp; ICT Admins</div></div>
     <div class="meta-box"><div class="lbl">Portal Path</div><div class="val">System &amp; Support → Access</div></div>
   </div>
@@ -368,7 +368,7 @@ HTML = """<!DOCTYPE html>
 
 <div class="footer-note">
   <span>Environmental Management Agency (EMA) Zimbabwe · UNCCD PRAIS 4 LDN Platform</span>
-  <span>Account Registration &amp; Management Manual · v3.3</span>
+  <span>Account Registration &amp; Management Manual · v3.5</span>
 </div>
 
 </body>
