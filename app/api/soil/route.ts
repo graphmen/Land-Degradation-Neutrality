@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import { cronCache } from "@/lib/cronCache";
 import { enrichRecords } from "@/lib/compliance-metadata";
+import { supabaseSelectLdn } from "@/lib/supabase-rest";
 import soilDataStatic from "@/public/soil-data.json";
 
 const soilModPath = path.join(process.cwd(), "public", "soil-modifications.json");
@@ -91,43 +92,28 @@ async function fetchSoilRawRecords(options: { forceLiveKobo?: boolean } = {}): P
     }
   }
 
-  const SUPABASE_URL = "https://pqfbcvxisrmtmhmuxbjk.supabase.co";
-  const SUPABASE_KEY = Buffer.from("c2Jfc2VjcmV0X3pXVmVzZ0JnNU8zVU84WnVkUi1TQndfTXprQ0VuelI=", "base64").toString("utf-8");
+  const fallback = await loadLocalFallback();
 
   try {
-    console.log("Fetching Soil records directly from Supabase...");
-    let res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/soil_samples?select=*&limit=5000`, {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Accept-Profile': 'ldn'
-      },
-      cache: "no-store",
-      timeout: 8000
-    });
-    if (!res.ok) {
-      res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/soil_samples?select=*&limit=5000`, {
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`
-        },
-        cache: "no-store",
-        timeout: 8000
-      });
-    }
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        const records = data.map(r => r.raw_data ? normalise(r.raw_data) : normalise(r));
-        console.log(`Fetched ${records.length} Soil records from Supabase!`);
-        return { records, source: "supabase" };
+    const db = await supabaseSelectLdn<any>("soil_samples", "select=*&limit=5000");
+    if (db.ok && db.data.length > 0) {
+      const supaRecords = db.data.map((r: any) => (r.raw_data ? normalise({ ...r.raw_data, ...r, _id: r.kobo_id || r.raw_data?._id || r.id }) : normalise(r)));
+      // Zero-downtime merge: Supabase records take precedence, historical static records fill any unmigrated IDs
+      const byId = new Map<string, any>();
+      for (const rec of fallback.records) {
+        const key = String(rec._id ?? rec.kobo_id ?? rec.id ?? "");
+        if (key) byId.set(key, rec);
       }
+      for (const rec of supaRecords) {
+        const key = String(rec._id ?? rec.kobo_id ?? rec.id ?? "");
+        if (key) byId.set(key, rec);
+      }
+      return { records: Array.from(byId.values()), source: "supabase" };
     }
   } catch (err: any) {
-    console.warn("Supabase fetch failed, trying local fallback:", err.message);
+    console.warn("Supabase fetch failed, using local fallback:", err.message);
   }
 
-  const fallback = await loadLocalFallback();
   return { records: fallback.records, source: "fallback" };
 }
 

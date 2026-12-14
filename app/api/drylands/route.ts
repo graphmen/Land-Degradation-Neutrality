@@ -4,6 +4,7 @@ import path from "path";
 import drylandsDataStatic from "@/public/drylands-data.json";
 import { enrichRecords } from "@/lib/compliance-metadata";
 import { normalizeDrylandsRecords } from "@/lib/normalize-field-values";
+import { supabaseSelectLdn } from "@/lib/supabase-rest";
 
 const dataPath = path.join(process.cwd(), "public", "drylands-data.json");
 const modPath = path.join(process.cwd(), "public", "drylands-modifications.json");
@@ -25,55 +26,57 @@ async function loadData() {
     return drylandsDataStatic.records || [];
   }
 
-  const SUPABASE_URL = "https://pqfbcvxisrmtmhmuxbjk.supabase.co";
-  const SUPABASE_KEY = Buffer.from("c2Jfc2VjcmV0X3pXVmVzZ0JnNU8zVU80WnVkUi1TQndfTXprQ0VuelI=", "base64").toString("utf-8");
+  let localRecords: any[] = [];
+  try {
+    const raw = await fs.readFile(dataPath, "utf-8");
+    const json = JSON.parse(raw);
+    if (json.records && json.records.length > 0) localRecords = json.records;
+  } catch {
+    // fall back to static bundle
+  }
+  if (localRecords.length === 0) {
+    localRecords = drylandsDataStatic.records || [];
+  }
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/drylands_observations?select=*&limit=5000`, {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Accept-Profile': 'ldn'
-      },
-      cache: "no-store"
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        return data.map((r: any) => ({
-          ...r.raw_data,
-          ...r,
-          _id: r.kobo_id || r.id,
-          enumerator_name: r.enumerator || r.raw_data?.enumerator_name,
-          district: r.district || r.raw_data?.district,
-          ward_name: r.ward || r.raw_data?.ward_name,
-          village_location: r.village_location || r.raw_data?.village_location,
-          area_type: r.area_type || r.raw_data?.area_type,
-          dominant_soil_type: r.dominant_soil || r.raw_data?.dominant_soil_type,
-          distance_to_river: r.dist_river_m || r.raw_data?.distance_to_river,
-          distance_to_wetland: r.dist_wetland_m || r.raw_data?.distance_to_wetland,
-          distance_to_road: r.dist_road_m || r.raw_data?.distance_to_road,
-          priority_level: r.priority || r.raw_data?.priority_level,
-          vegetation_condition: r.veg_cover || r.raw_data?.vegetation_condition,
-          recommended_interventions: r.interventions || r.raw_data?.recommended_interventions,
-          photo_1_url: r.raw_data?.photo_1_url,
-          photo_2_url: r.raw_data?.photo_2_url,
-          photo_3_url: r.raw_data?.photo_3_url
-        }));
+    const db = await supabaseSelectLdn<any>("drylands_observations", "select=*&limit=5000");
+    if (db.ok && db.data.length > 0) {
+      const supaRecords = db.data.map((r: any) => ({
+        ...r.raw_data,
+        ...r,
+        _id: r.kobo_id || r.id,
+        enumerator_name: r.enumerator || r.raw_data?.enumerator_name,
+        district: r.district || r.raw_data?.district,
+        ward_name: r.ward || r.raw_data?.ward_name,
+        village_location: r.village_location || r.raw_data?.village_location,
+        area_type: r.area_type || r.raw_data?.area_type,
+        dominant_soil_type: r.dominant_soil || r.raw_data?.dominant_soil_type,
+        distance_to_river: r.dist_river_m || r.raw_data?.distance_to_river,
+        distance_to_wetland: r.dist_wetland_m || r.raw_data?.distance_to_wetland,
+        distance_to_road: r.dist_road_m || r.raw_data?.distance_to_road,
+        priority_level: r.priority || r.raw_data?.priority_level,
+        vegetation_condition: r.veg_cover || r.vegetation_condition || r.raw_data?.vegetation_condition,
+        recommended_interventions: r.interventions || r.raw_data?.recommended_interventions,
+        photo_1_url: r.raw_data?.photo_1_url,
+        photo_2_url: r.raw_data?.photo_2_url,
+        photo_3_url: r.raw_data?.photo_3_url
+      }));
+      const byId = new Map<string, any>();
+      for (const rec of localRecords) {
+        const key = String(rec._id ?? rec.kobo_id ?? rec.id ?? "");
+        if (key) byId.set(key, rec);
       }
+      for (const rec of supaRecords) {
+        const key = String(rec._id ?? rec.kobo_id ?? rec.id ?? "");
+        if (key) byId.set(key, rec);
+      }
+      return Array.from(byId.values());
     }
   } catch (err: any) {
     console.warn("Failed to fetch Drylands from Supabase, falling back to local dataset:", err.message);
   }
 
-  try {
-    const raw = await fs.readFile(dataPath, "utf-8");
-    const json = JSON.parse(raw);
-    if (json.records && json.records.length > 0) return json.records;
-  } catch (err: any) {
-    console.error("Failed to load drylands file, using static bundle:", err.message);
-  }
-  return drylandsDataStatic.records || [];
+  return localRecords;
 }
 
 async function loadModifications() {
