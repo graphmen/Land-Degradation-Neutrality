@@ -52,7 +52,7 @@ export async function GET(req: Request) {
       : "select=submission_id,module_id,payload,received_at&order=received_at.desc&limit=500"
   );
 
-  if (db.ok && db.data.length > 0) {
+  if (db.ok) {
     const records = db.data.map((row) => ({
       ...(row.payload || {}),
       submission_id: row.submission_id,

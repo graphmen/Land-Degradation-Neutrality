@@ -2,8 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { extractLdnFields } = require('./ldn-record-mapper');
 
-const SUPABASE_URL = "https://pqfbcvxisrmtmhmuxbjk.supabase.co";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "";
+const SUPABASE_URL = (process.env.SUPABASE_URL || "https://pqfbcvxisrmtmhmuxbjk.supabase.co").replace(/\/$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || "";
 
 async function supabaseFetch(table, rows) {
   const url = `${SUPABASE_URL}/rest/v1/${table}?on_conflict=kobo_id`;
