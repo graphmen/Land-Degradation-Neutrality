@@ -18,6 +18,7 @@ import {
 import type { EvidenceRegistryRow } from "@/lib/evidence-registry";
 import type { VerificationQueuesPackage } from "@/lib/verification-queues";
 import { useGovPlatform } from "@/components/GovPlatformContext";
+import RequireOfficerGate from "@/components/RequireOfficerGate";
 
 const GovPointMap = dynamic(() => import("@/components/GovPointMap"), { ssr: false });
 
@@ -967,8 +968,14 @@ function VerificationWorkspaceInner() {
 
 export default function VerificationWorkspacePage() {
   return (
-    <Suspense fallback={<div className="gov-card">Loading Verification Workspace…</div>}>
-      <VerificationWorkspaceInner />
-    </Suspense>
+    <RequireOfficerGate
+      title="Verification Queue & QA Approvals"
+      description="Reviewing, approving, or locking incoming LDN, Soil Core, and Drylands field observations requires an approved EMA Verifier, National Reporting Officer, or Super User account."
+      allowedRoles={["ict_dba", "national_reporting_officer", "district_verifier"]}
+    >
+      <Suspense fallback={<div className="gov-card">Loading Verification Workspace…</div>}>
+        <VerificationWorkspaceInner />
+      </Suspense>
+    </RequireOfficerGate>
   );
 }

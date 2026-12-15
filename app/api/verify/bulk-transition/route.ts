@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import type { VerificationStatus } from "@/lib/compliance-metadata";
 import { patchLocalRecord } from "@/lib/local-data-modifications";
 import {
@@ -37,7 +38,30 @@ type BulkBody = {
  */
 export async function POST(req: Request) {
   try {
+    const sessionUser = await getSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json(
+        { success: false, error: "Sign in with an approved EMA verifier account to run batch transitions." },
+        { status: 401 }
+      );
+    }
+    if (!["ict_dba", "national_reporting_officer", "district_verifier"].includes(sessionUser.role)) {
+      return NextResponse.json(
+        { success: false, error: "Your account role does not have verification permission." },
+        { status: 403 }
+      );
+    }
+
     const body = (await req.json()) as BulkBody;
+    if (
+      (body?.to_status === "approved" || body?.to_status === "locked") &&
+      sessionUser.role === "district_verifier"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Only National Reporting Officers or Super Users can approve or lock records." },
+        { status: 403 }
+      );
+    }
     if (!Array.isArray(body?.records) || body.records.length === 0) {
       return NextResponse.json(
         { success: false, error: "records array is required and must not be empty" },

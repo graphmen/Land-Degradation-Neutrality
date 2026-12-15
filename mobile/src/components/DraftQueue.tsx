@@ -14,6 +14,7 @@ import { DEFAULT_API_BASE_URL } from "../lib/enumerator-profile";
 interface DraftQueueProps {
   apiBaseUrl?: string;
   authToken?: string;
+  onRequireSignIn?: () => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
   onEditDraft: (id: string, type: "ldn" | "soil" | "drylands") => void;
@@ -22,6 +23,7 @@ interface DraftQueueProps {
 export default function DraftQueue({
   apiBaseUrl,
   authToken,
+  onRequireSignIn,
   onSuccess,
   onError,
   onEditDraft,
@@ -81,6 +83,11 @@ export default function DraftQueue({
   };
 
   const triggerSync = async () => {
+    if (!authToken) {
+      onError("Sign in with an approved EMA account to sync field drafts.");
+      onRequireSignIn?.();
+      return;
+    }
     const totalDrafts = ldnDrafts.length + soilDrafts.length + drylandsDrafts.length;
     if (totalDrafts === 0) {
       onError("No core field drafts waiting to sync.");

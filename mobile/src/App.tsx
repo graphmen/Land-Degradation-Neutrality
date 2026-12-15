@@ -116,6 +116,11 @@ export default function App() {
   const totalPending = legacyPending + modularPending;
 
   const handleSyncModular = async () => {
+    if (!profile.authenticated || !profile.authToken) {
+      showToast("error", "Sign in with your approved EMA account to sync records.");
+      setActiveTab("profile");
+      return;
+    }
     const pending = modularSubs.filter((s) => s.sync_state !== "synced");
     if (pending.length === 0) {
       showToast("success", "All field submissions are already synced.");
@@ -434,6 +439,32 @@ export default function App() {
         {/* UNIFIED OFFLINE QUEUE */}
         {activeTab === "queue" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640, margin: "0 auto" }}>
+            {(!profile.authenticated || !profile.authToken) && (
+              <div
+                className="mobile-card"
+                style={{
+                  padding: 14,
+                  marginBottom: 0,
+                  borderColor: "#133a27",
+                  background: "#f4f7f5",
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#133a27", marginBottom: 4 }}>
+                  Sign In Required to Sync
+                </div>
+                <p style={{ fontSize: 12.5, color: "#334155", margin: "0 0 10px", lineHeight: 1.45 }}>
+                  Your field drafts are saved safely offline on this device. Sign in with an approved EMA account to upload them to the National Platform.
+                </p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setActiveTab("profile")}
+                >
+                  Sign In or Register Account
+                </button>
+              </div>
+            )}
+
             <div className="mobile-card" style={{ padding: 14, marginBottom: 0 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
                 <div>
@@ -509,6 +540,7 @@ export default function App() {
             <DraftQueue
               apiBaseUrl={profile.apiBaseUrl}
               authToken={profile.authToken}
+              onRequireSignIn={() => setActiveTab("profile")}
               onSuccess={(m) => {
                 showToast("success", m);
                 refreshQueueCounts();

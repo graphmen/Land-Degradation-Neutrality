@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { SupportingReport } from "@/lib/dataset-catalogue";
 import { useGovPlatform } from "@/components/GovPlatformContext";
+import RequireOfficerGate from "@/components/RequireOfficerGate";
 
 type CatalogueDataset = {
   layer_id: string;
@@ -65,7 +66,7 @@ function formatBytes(n: number) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function SubmitDataPage() {
+function SubmitDataPageInner() {
   const { user, period } = useGovPlatform();
   const [activeTab, setActiveTab] = useState<TabId>("register");
   const [datasets, setDatasets] = useState<CatalogueDataset[]>([]);
@@ -1044,5 +1045,17 @@ export default function SubmitDataPage() {
         </section>
       )}
     </>
+  );
+}
+
+export default function SubmitDataPage() {
+  return (
+    <RequireOfficerGate
+      title="Submit Field Data, Spatial Layers & Reports"
+      description="Submitting LDN field observations, Annex II spatial datasets, or supporting institutional reports requires an approved EMA officer account."
+      allowedRoles={["ict_dba", "national_reporting_officer", "gis_lead", "district_verifier"]}
+    >
+      <SubmitDataPageInner />
+    </RequireOfficerGate>
   );
 }

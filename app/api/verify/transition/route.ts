@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/auth";
 import {
   enrichComplianceFields,
   type VerificationStatus,
@@ -33,7 +34,30 @@ type Body = {
 /** Annex E §E.2 — local-cache verification transitions (no R1 UI yet). */
 export async function POST(req: Request) {
   try {
+    const sessionUser = await getSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json(
+        { success: false, error: "Sign in with an approved EMA verifier account to transition records." },
+        { status: 401 }
+      );
+    }
+    if (!["ict_dba", "national_reporting_officer", "district_verifier"].includes(sessionUser.role)) {
+      return NextResponse.json(
+        { success: false, error: "Your account role does not have verification permission." },
+        { status: 403 }
+      );
+    }
+
     const body = (await req.json()) as Body;
+    if (
+      (body?.to_status === "approved" || body?.to_status === "locked") &&
+      sessionUser.role === "district_verifier"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Only National Reporting Officers or Super Users can approve or lock records." },
+        { status: 403 }
+      );
+    }
     if (!body?.entity || !body?.record_id || !body?.actor) {
       return NextResponse.json(
         { success: false, error: "entity, record_id, and actor are required" },

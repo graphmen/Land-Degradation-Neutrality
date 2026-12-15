@@ -93,6 +93,19 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const sessionUser = await getSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json(
+        { success: false, error: "Sign in with an approved EMA account to submit or sync field data." },
+        { status: 401, headers: CORS_HEADERS }
+      );
+    }
+    if (sessionUser.role === "public_donor") {
+      return NextResponse.json(
+        { success: false, error: "Read-only accounts cannot submit field data." },
+        { status: 403, headers: CORS_HEADERS }
+      );
+    }
+
     const body = (await req.json()) as Record<string, unknown>;
     const submissionId = String(body?.submission_id ?? "");
     const moduleId = String(body?.module_id ?? "");

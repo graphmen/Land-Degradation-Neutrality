@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useGovPlatform } from "@/components/GovPlatformContext";
+import RequireOfficerGate from "@/components/RequireOfficerGate";
 
 type GateRow = {
   pass?: boolean;
@@ -125,7 +126,7 @@ const PRAIS_PACKAGES: PackageMeta[] = [
 
 type DeskTab = "packages" | "checklist" | "signoff";
 
-export default function ReportingDeskPage() {
+function ReportingDeskPageInner() {
   const { period, role, permissions } = useGovPlatform();
   const [tab, setTab] = useState<DeskTab>("packages");
   const [dryRun, setDryRun] = useState<DryRunPayload | null>(null);
@@ -535,5 +536,17 @@ export default function ReportingDeskPage() {
         </div>
       )}
     </>
+  );
+}
+
+export default function ReportingDeskPage() {
+  return (
+    <RequireOfficerGate
+      title="UNCCD PRAIS 4 Reporting Desk & Exports"
+      description="Generating official UNCCD PRAIS 4 export bundles and signing off national LDN reporting packages requires a National Reporting Officer, GIS Lead, or Super User account."
+      allowedRoles={["ict_dba", "national_reporting_officer", "gis_lead"]}
+    >
+      <ReportingDeskPageInner />
+    </RequireOfficerGate>
   );
 }

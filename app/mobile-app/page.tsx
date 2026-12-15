@@ -73,7 +73,7 @@ export default function MobileAppDownloadPage() {
         <div className="gov-kpi-cell">
           <span className="gov-metric-label">Release Version</span>
           <span className="gov-metric-value" style={{ fontSize: 18 }}>
-            v3.5 Release
+            v3.6 Release
           </span>
           <span className="gov-metric-sub">5 SO1–SO5 field modules</span>
         </div>
