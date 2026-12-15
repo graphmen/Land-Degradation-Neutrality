@@ -957,8 +957,8 @@ export default function AccessAndSettingsPage() {
             </div>
           </div>
 
-          {/* Super User Governance Panel (Max 2 Super Users: Master + 1 Secondary) */}
-          {(() => {
+          {/* Super User Governance Panel — visible ONLY to the Master Super User */}
+          {isMaster && (() => {
             const masterUser = users.find((u) => u.is_master) || users.find((u) => u.role === "ict_dba");
             const secondarySuper = users.find(
               (u) => u.role === "ict_dba" && u.id !== masterUser?.id && (u.status ?? (u.active ? "active" : "suspended")) === "active"

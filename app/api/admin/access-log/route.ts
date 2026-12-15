@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser, listAccessLog } from "@/lib/auth";
+import { getSessionUser, isMasterSuperUser, listAccessLog } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,11 @@ export async function GET(req: Request) {
       { status: 403 }
     );
   }
-  const events = await listAccessLog(120);
+  const allEvents = await listAccessLog(120);
+  const events = isMasterSuperUser(session.email)
+    ? allEvents
+    : allEvents.filter(
+        (e) => !isMasterSuperUser(e.actor_email) && !isMasterSuperUser(e.target)
+      );
   return NextResponse.json({ count: events.length, events });
 }

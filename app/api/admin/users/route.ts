@@ -47,13 +47,18 @@ async function requireAdmin(req: Request) {
 export async function GET(req: Request) {
   const gate = await requireAdmin(req);
   if (gate.error) return gate.error;
-  const users = await loadUsers();
-  const pendingCount = users.filter((u) => u.status === "pending").length;
+  const allUsers = await loadUsers();
+  const actorIsMaster = isMasterSuperUser(gate.session.email);
+  // Keep Master Super User hidden from Secondary Super User's directory view
+  const visibleUsers = actorIsMaster
+    ? allUsers
+    : allUsers.filter((u) => !isMasterSuperUser(u.email));
+  const pendingCount = visibleUsers.filter((u) => u.status === "pending").length;
   return NextResponse.json({
-    count: users.length,
+    count: visibleUsers.length,
     pending_count: pendingCount,
     storage_mode: getAuthStorageMode(),
-    users: users.map(toPublicUser),
+    users: visibleUsers.map(toPublicUser),
   });
 }
 
