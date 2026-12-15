@@ -38,7 +38,19 @@ export type StoredUser = {
   last_login_at: string | null;
 };
 
-export type PublicUser = Omit<StoredUser, "password_hash">;
+export type PublicUser = Omit<StoredUser, "password_hash"> & {
+  is_master?: boolean;
+};
+
+export const MASTER_SUPER_USER_EMAIL = (
+  process.env.EMA_MASTER_SUPER_USER_EMAIL || "manuza3993@gmail.com"
+).trim().toLowerCase();
+
+export const MAX_SUPER_USERS = 2;
+
+export function isMasterSuperUser(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === MASTER_SUPER_USER_EMAIL);
+}
 
 export type AccessLogEvent = {
   id: string;
@@ -133,7 +145,10 @@ export function normalizeUser(raw: Partial<StoredUser> & { id: string; email: st
 
 export function toPublicUser(u: StoredUser): PublicUser {
   const { password_hash: _omit, ...pub } = normalizeUser(u);
-  return pub;
+  return {
+    ...pub,
+    is_master: isMasterSuperUser(pub.email),
+  };
 }
 
 type SessionPayload = {
@@ -190,19 +205,19 @@ function buildSeedUsers(): StoredUser[] {
   const now = new Date().toISOString();
   return [
     {
-      id: "usr-ema-admin",
-      email: "admin@ema.co.zw",
-      full_name: "EMA ICT Administrator",
+      id: "usr-ema-master",
+      email: MASTER_SUPER_USER_EMAIL,
+      full_name: "Manuel Ndebele",
       role: "ict_dba",
       status: "active",
-      station: "EMA Head Office — Harare",
+      station: "EMA LDN National Platform — Master Developer",
       province: "Harare",
       district: "Harare",
-      team_id: "EMA-HQ-ICT",
-      phone: "+263 242 305543",
+      team_id: "EMA-MASTER-01",
+      phone: "",
       active: true,
-      password_hash: hashPassword("EmaAdmin@2026"),
-      registration_notes: "Initial system administrator account",
+      password_hash: hashPassword("EmaMaster@2026"),
+      registration_notes: "Master Super User (Primary System Developer)",
       approved_by: "system",
       approved_at: now,
       created_at: now,

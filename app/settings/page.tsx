@@ -100,7 +100,9 @@ export default function AccessAndSettingsPage() {
   const [auditLoading, setAuditLoading] = useState(false);
 
   const isSuperUser = user?.role === "ict_dba";
+  const isMaster = Boolean(user?.is_master);
   const [approveRoleOverrides, setApproveRoleOverrides] = useState<Record<string, EmaRole>>({});
+  const [selectedSecondaryId, setSelectedSecondaryId] = useState("");
   const [copiedSql, setCopiedSql] = useState(false);
 
   // If a non-super-user ever has a restricted tab active (e.g. after sign-out), revert to "account"
@@ -954,6 +956,123 @@ export default function AccessAndSettingsPage() {
               <span className="gov-metric-sub">Blocked from sign-in</span>
             </div>
           </div>
+
+          {/* Super User Governance Panel (Max 2 Super Users: Master + 1 Secondary) */}
+          {(() => {
+            const masterUser = users.find((u) => u.is_master) || users.find((u) => u.role === "ict_dba");
+            const secondarySuper = users.find(
+              (u) => u.role === "ict_dba" && u.id !== masterUser?.id && (u.status ?? (u.active ? "active" : "suspended")) === "active"
+            );
+            const eligibleForSecondary = users.filter(
+              (u) => u.role !== "ict_dba" && (u.status ?? (u.active ? "active" : "suspended")) === "active"
+            );
+
+            return (
+              <section className="gov-card">
+                <div className="gov-card-header">
+                  <h2 className="gov-card-title">Super User Governance (2-Slot Cap)</h2>
+                  <span className="gov-badge gov-badge-green">
+                    {secondarySuper ? "2 of 2 Slots Filled" : "1 of 2 Slots Filled"}
+                  </span>
+                </div>
+                <div className="gov-grid-2" style={{ gap: 14 }}>
+                  <div style={{ padding: 12, border: "1px solid #d5dce0", borderRadius: 4, background: "#f8fafc" }}>
+                    <div className="gov-kv-label" style={{ marginBottom: 4 }}>
+                      Slot 1 · Master Super User (Primary Developer)
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: "#111827" }}>
+                      {masterUser?.full_name ?? "Manuel Ndebele"}
+                    </div>
+                    <div className="gov-mono" style={{ fontSize: 12, color: "#52606d" }}>
+                      {masterUser?.email ?? "manuza3993@gmail.com"}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "#133a27", marginTop: 6, fontWeight: 600 }}>
+                      Protected · Assigns &amp; oversees Secondary Super User
+                    </div>
+                  </div>
+
+                  <div style={{ padding: 12, border: "1px solid #d5dce0", borderRadius: 4, background: "#ffffff" }}>
+                    <div className="gov-kv-label" style={{ marginBottom: 4 }}>
+                      Slot 2 · Secondary Super User (EMA Co-Administrator)
+                    </div>
+                    {secondarySuper ? (
+                      <>
+                        <div style={{ fontWeight: 700, fontSize: 14, color: "#111827" }}>
+                          {secondarySuper.full_name}
+                        </div>
+                        <div className="gov-mono" style={{ fontSize: 12, color: "#52606d" }}>
+                          {secondarySuper.email}
+                        </div>
+                        <div style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                          <span style={{ fontSize: 11.5, color: "#52606d" }}>
+                            Full approval &amp; account oversight
+                          </span>
+                          {isMaster && (
+                            <button
+                              type="button"
+                              className="gov-btn gov-btn-sm"
+                              onClick={() =>
+                                handleUpdateUser(
+                                  secondarySuper.id,
+                                  { role: "national_reporting_officer" },
+                                  `Revoked Secondary Super User role from ${secondarySuper.email} (reassigned to National Reporting Officer).`
+                                )
+                              }
+                            >
+                              Revoke Slot 2
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ fontSize: 12.5, color: "#52606d", marginBottom: 8 }}>
+                          Unassigned — Master Super User may promote 1 active officer to share full oversight.
+                        </div>
+                        {isMaster ? (
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <select
+                              className="gov-select"
+                              style={{ flex: 1, minWidth: 180, fontSize: 12 }}
+                              value={selectedSecondaryId}
+                              onChange={(e) => setSelectedSecondaryId(e.target.value)}
+                            >
+                              <option value="">Select active officer…</option>
+                              {eligibleForSecondary.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.full_name} ({u.email})
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="gov-btn gov-btn-primary gov-btn-sm"
+                              disabled={!selectedSecondaryId}
+                              onClick={async () => {
+                                if (!selectedSecondaryId) return;
+                                await handleUpdateUser(
+                                  selectedSecondaryId,
+                                  { role: "ict_dba" },
+                                  "Assigned Secondary Super User (Slot 2)."
+                                );
+                                setSelectedSecondaryId("");
+                              }}
+                            >
+                              Assign Slot 2
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                            Only the Master Super User can assign Slot 2.
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
           {storageMode !== "supabase" && (
             <div className="gov-alert gov-alert-amber" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

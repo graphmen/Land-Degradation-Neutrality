@@ -25,6 +25,7 @@ export type SessionUser = {
   team_id?: string;
   phone?: string;
   active: boolean;
+  is_master?: boolean;
   registration_notes?: string;
   approved_by?: string | null;
   approved_at?: string | null;

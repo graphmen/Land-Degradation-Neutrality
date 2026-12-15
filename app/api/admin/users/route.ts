@@ -6,7 +6,9 @@ import {
   getAuthStorageMode,
   getSessionUser,
   hashPassword,
+  isMasterSuperUser,
   loadUsers,
+  MAX_SUPER_USERS,
   saveUsers,
   toPublicUser,
   type AccountStatus,
@@ -89,6 +91,25 @@ export async function POST(req: Request) {
       );
     }
 
+    // Enforce Dual Super-User Governance (Max 2 Super Users; only Master Super User can assign Super User role)
+    if (role === "ict_dba") {
+      if (!isMasterSuperUser(gate.session.email) && email !== "manuza3993@gmail.com") {
+        return NextResponse.json(
+          { error: "Only the Master Super User can assign the Super User role." },
+          { status: 403 }
+        );
+      }
+      const activeSupers = users.filter((u) => u.role === "ict_dba" && u.status === "active");
+      if (activeSupers.length >= MAX_SUPER_USERS && email !== "manuza3993@gmail.com") {
+        return NextResponse.json(
+          {
+            error: `Maximum of ${MAX_SUPER_USERS} Super Users reached. Revoke the Secondary Super User before assigning another.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const now = new Date().toISOString();
     const created: StoredUser = {
       id: `usr-${crypto.randomBytes(4).toString("hex")}`,
@@ -146,6 +167,17 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
 
+    const actorIsMaster = isMasterSuperUser(gate.session.email);
+    const targetIsMaster = isMasterSuperUser(target.email);
+
+    // Protect Master Super User from being modified by Secondary Super User
+    if (targetIsMaster && !actorIsMaster) {
+      return NextResponse.json(
+        { error: "The Master Super User account cannot be modified by another administrator." },
+        { status: 403 }
+      );
+    }
+
     const prevStatus = target.status;
     const changes: string[] = [];
 
@@ -174,14 +206,43 @@ export async function PATCH(req: Request) {
       changes.push("phone");
     }
     if (typeof body.role === "string" && VALID_ROLES.includes(body.role as EmaRole)) {
-      if (target.id === gate.session.id && body.role !== "ict_dba") {
+      const nextRole = body.role as EmaRole;
+      if (targetIsMaster && nextRole !== "ict_dba") {
         return NextResponse.json(
-          { error: "Cannot demote your own active ICT Administrator account." },
+          { error: "The Master Super User account cannot be demoted." },
           { status: 400 }
         );
       }
-      target.role = body.role as EmaRole;
-      changes.push(`role=${body.role}`);
+      if (target.id === gate.session.id && nextRole !== "ict_dba") {
+        return NextResponse.json(
+          { error: "Cannot demote your own active Super User account." },
+          { status: 400 }
+        );
+      }
+      // Granting or revoking Super User (ict_dba) is restricted to the Master Super User, max 2 total
+      if ((nextRole === "ict_dba" || target.role === "ict_dba") && nextRole !== target.role) {
+        if (!actorIsMaster) {
+          return NextResponse.json(
+            { error: "Only the Master Super User can assign or revoke the Secondary Super User role." },
+            { status: 403 }
+          );
+        }
+        if (nextRole === "ict_dba") {
+          const activeSupers = users.filter(
+            (u) => u.role === "ict_dba" && u.status === "active" && u.id !== target.id
+          );
+          if (activeSupers.length >= MAX_SUPER_USERS) {
+            return NextResponse.json(
+              {
+                error: `Maximum of ${MAX_SUPER_USERS} Super Users reached. Revoke the current Secondary Super User first.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+      }
+      target.role = nextRole;
+      changes.push(`role=${nextRole}`);
     }
 
     // Handle explicit status transitions (approve / reject / suspend / activate)
@@ -266,6 +327,18 @@ export async function DELETE(req: Request) {
   const idx = users.findIndex((u) => u.id === id);
   if (idx === -1) {
     return NextResponse.json({ error: "User not found." }, { status: 404 });
+  }
+  if (isMasterSuperUser(users[idx].email)) {
+    return NextResponse.json(
+      { error: "The Master Super User account cannot be deleted." },
+      { status: 403 }
+    );
+  }
+  if (users[idx].role === "ict_dba" && !isMasterSuperUser(gate.session.email)) {
+    return NextResponse.json(
+      { error: "Only the Master Super User can remove a Secondary Super User." },
+      { status: 403 }
+    );
   }
 
   const [removed] = users.splice(idx, 1);
