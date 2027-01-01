@@ -1,37 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import { AlertTriangle, MapPin, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { NationalOverviewPackage } from "@/lib/national-overview";
 import { useGovPlatform } from "@/components/GovPlatformContext";
-import type {
-  GovBoundaryOverlay,
-  GovMapLegendItem,
-  GovMapPoint,
-} from "@/components/GovPointMap";
-import { isValidZimbabweCoord } from "@/lib/map-markers";
-
-const GovPointMap = dynamic(() => import("@/components/GovPointMap"), {
-  ssr: false,
-  loading: () => (
-    <div
-      style={{
-        height: 340,
-        background: "#f4f7f5",
-        border: "1px solid #d5dce0",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 12.5,
-        color: "#52606d",
-      }}
-    >
-      Loading Zimbabwe National Spatial Map…
-    </div>
-  ),
-});
 
 type DryRunSummary = {
   section_F?: Record<string, { pass?: boolean }>;
@@ -64,10 +37,6 @@ export default function NationalOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Live visual map state
-  const [mapPoints, setMapPoints] = useState<GovMapPoint[]>([]);
-  const [boundaries, setBoundaries] = useState<GovBoundaryOverlay[]>([]);
-
   const loadData = async () => {
     setLoading(true);
     setError(null);
@@ -92,128 +61,7 @@ export default function NationalOverviewPage() {
 
   useEffect(() => {
     loadData();
-
-    // Load Zimbabwe provincial boundaries + representative spatial points in background
-    (async () => {
-      try {
-        const [provRes, regRes, intRes, sitesRes] = await Promise.all([
-          fetch("/boundaries/zwe-provinces.geojson").catch(() => null),
-          fetch("/api/evidence/registry?type=ldn&limit=160").catch(() => null),
-          fetch("/api/interventions?includeEma=true").catch(() => null),
-          fetch("/api/reference/monitoring-sites").catch(() => null),
-        ]);
-
-        if (provRes && provRes.ok) {
-          const geo = (await provRes.json()) as GeoJSON.GeoJsonObject;
-          setBoundaries([
-            {
-              id: "zwe-provinces",
-              label: "Zimbabwe Provinces (10)",
-              geojson: geo,
-              color: "#133a27",
-              weight: 1.4,
-              fillOpacity: 0.04,
-            },
-          ]);
-        }
-
-        const pts: GovMapPoint[] = [];
-
-        if (regRes && regRes.ok) {
-          const j = (await regRes.json()) as {
-            records?: Array<{
-              id?: string;
-              lat?: number | null;
-              lng?: number | null;
-              district?: string | null;
-              province?: string | null;
-              summary?: string | null;
-            }>;
-          };
-          for (const r of j.records ?? []) {
-            if (isValidZimbabweCoord(r.lat, r.lng)) {
-              pts.push({
-                id: `ldn-${r.id}`,
-                lat: r.lat as number,
-                lng: r.lng as number,
-                title: r.district || r.province || "LDN Validation Plot",
-                subtitle: r.summary || "SDG 15.3.1 Ground-Truthing Site",
-                color: "#0b6b3a",
-                layerLabel: "LDN Validations",
-              });
-            }
-          }
-        }
-
-        if (intRes && intRes.ok) {
-          const j = (await intRes.json()) as {
-            records?: Array<{
-              _id?: string | number;
-              lat?: number | null;
-              lng?: number | null;
-              name?: string;
-              category?: string;
-              admin_area?: string;
-            }>;
-          };
-          for (const r of (j.records ?? []).slice(0, 60)) {
-            if (isValidZimbabweCoord(r.lat, r.lng)) {
-              pts.push({
-                id: `int-${r._id}`,
-                lat: r.lat as number,
-                lng: r.lng as number,
-                title: r.name || "Restoration Intervention",
-                subtitle: [r.category, r.admin_area].filter(Boolean).join(" · "),
-                color: "#0284c7",
-                layerLabel: "Restoration (SO4)",
-              });
-            }
-          }
-        }
-
-        if (sitesRes && sitesRes.ok) {
-          const j = (await sitesRes.json()) as {
-            sites?: Array<{
-              id?: string;
-              lat?: number | null;
-              lng?: number | null;
-              name?: string;
-              province?: string;
-            }>;
-          };
-          for (const s of j.sites ?? []) {
-            if (isValidZimbabweCoord(s.lat, s.lng)) {
-              pts.push({
-                id: `site-${s.id}`,
-                lat: s.lat as number,
-                lng: s.lng as number,
-                title: s.name || "EMA Monitoring Site",
-                subtitle: s.province || "Reference Network",
-                color: "#475569",
-                layerLabel: "EMA Monitoring",
-              });
-            }
-          }
-        }
-
-        setMapPoints(pts);
-      } catch {
-        // non-blocking visual enrichment
-      }
-    })();
   }, []);
-
-  const mapLegend = useMemo<GovMapLegendItem[]>(() => {
-    const ldnCount = mapPoints.filter((p) => p.layerLabel === "LDN Validations").length;
-    const restCount = mapPoints.filter((p) => p.layerLabel === "Restoration (SO4)").length;
-    const monCount = mapPoints.filter((p) => p.layerLabel === "EMA Monitoring").length;
-    return [
-      { label: "Provinces (10)", color: "#133a27", isLine: true },
-      { label: "LDN Validations", color: "#0b6b3a", count: ldnCount },
-      { label: "Restoration (SO4)", color: "#0284c7", count: restCount },
-      { label: "EMA Monitoring", color: "#475569", count: monCount },
-    ];
-  }, [mapPoints]);
 
   if (loading && !data) {
     return (
@@ -472,41 +320,10 @@ export default function NationalOverviewPage() {
         </div>
       </div>
 
-      {/* 3. Visual Showcase: Live Zimbabwe National Map + SDG 15.3.1 Proportion & Evidence Bars */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-          gap: 18,
-          marginBottom: 20,
-        }}
-      >
-        {/* Left: Interactive Zimbabwe Map */}
-        <section className="gov-card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <MapPin size={15} color="#133a27" />
-              <h2 className="gov-card-title" style={{ margin: 0 }}>
-                Zimbabwe National LDN Spatial Footprint
-              </h2>
-            </div>
-            <Link href="/layers" style={{ fontSize: 12, color: "#005a2b", fontWeight: 600, textDecoration: "none" }}>
-              Full GIS Explorer →
-            </Link>
-          </div>
-          <div style={{ borderRadius: 4, overflow: "hidden", border: "1px solid #d5dce0" }}>
-            <GovPointMap
-              points={mapPoints}
-              boundaries={boundaries}
-              height={320}
-              zoom={6}
-              legend={mapLegend}
-            />
-          </div>
-        </section>
-
-        {/* Right: SDG 15.3.1 Land Status Breakdown & Evidence Composition */}
-        <section className="gov-card" style={{ padding: 16, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
+      {/* 3. Visual Indicators Row: SDG 15.3.1 Proportion & Field Evidence Composition */}
+      <div className="gov-grid-2" style={{ marginBottom: 20 }}>
+        {/* Left: SDG 15.3.1 Land Status Breakdown */}
+        <section className="gov-card" style={{ padding: 16, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <h2 className="gov-card-title" style={{ margin: 0 }}>
@@ -516,7 +333,7 @@ export default function NationalOverviewPage() {
                 Full analytics →
               </Link>
             </div>
-            <p style={{ fontSize: 12, color: "#52606d", margin: "0 0 10px", lineHeight: 1.45 }}>
+            <p style={{ fontSize: 12, color: "#52606d", margin: "0 0 12px", lineHeight: 1.45 }}>
               National land area balance across Degraded, Stable, and Improved status classes ({period}).
             </p>
 
@@ -528,7 +345,7 @@ export default function NationalOverviewPage() {
                 borderRadius: 4,
                 overflow: "hidden",
                 border: "1px solid #d5dce0",
-                marginBottom: 10,
+                marginBottom: 12,
               }}
               aria-label="SDG 15.3.1 land proportion bar"
             >
@@ -576,12 +393,22 @@ export default function NationalOverviewPage() {
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Field Evidence Composition Bars */}
-          <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 12 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#475569", marginBottom: 8 }}>
-              Field Evidence Composition ({data.field_evidence.total.toLocaleString()} Records)
+        {/* Right: Field Evidence Composition Bars */}
+        <section className="gov-card" style={{ padding: 16, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <h2 className="gov-card-title" style={{ margin: 0 }}>
+                Field Evidence Composition ({data.field_evidence.total.toLocaleString()} Records)
+              </h2>
+              <Link href="/evidence/registry" style={{ fontSize: 12, color: "#005a2b", fontWeight: 600, textDecoration: "none" }}>
+                Open registry →
+              </Link>
             </div>
+            <p style={{ fontSize: 12, color: "#52606d", margin: "0 0 12px", lineHeight: 1.45 }}>
+              Ground-truthing records collected across soil laboratories, LDN validation plots, and drylands assessments.
+            </p>
             {[
               { label: "Soil Core & Lab SOC (SO1-3)", val: data.field_evidence.soil, color: "#133a27", href: "/soil" },
               { label: "LDN Validations (SO1-1/2)", val: data.field_evidence.ldn, color: "#0b6b3a", href: "/ldn" },
@@ -589,8 +416,8 @@ export default function NationalOverviewPage() {
             ].map((row) => {
               const pct = Math.round((row.val / fieldTotal) * 100);
               return (
-                <div key={row.label} style={{ marginBottom: 8 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 3 }}>
+                <div key={row.label} style={{ marginBottom: 10 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 4 }}>
                     <Link href={row.href} style={{ color: "#1a1f24", fontWeight: 600, textDecoration: "none" }}>
                       {row.label}
                     </Link>
@@ -598,7 +425,7 @@ export default function NationalOverviewPage() {
                       {row.val.toLocaleString()} ({pct}%)
                     </span>
                   </div>
-                  <div style={{ height: 6, background: "#eef2f6", borderRadius: 3, overflow: "hidden" }}>
+                  <div style={{ height: 7, background: "#eef2f6", borderRadius: 3, overflow: "hidden" }}>
                     <div style={{ width: `${Math.max(3, pct)}%`, height: "100%", background: row.color }} />
                   </div>
                 </div>
