@@ -11,6 +11,7 @@ import type {
   GovMapLegendItem,
   GovMapPoint,
 } from "@/components/GovPointMap";
+import { isValidZimbabweCoord } from "@/lib/map-markers";
 
 const GovPointMap = dynamic(() => import("@/components/GovPointMap"), {
   ssr: false,
@@ -140,11 +141,11 @@ export default function NationalOverviewPage() {
             }>;
           };
           for (const r of j.records ?? []) {
-            if (typeof r.lat === "number" && typeof r.lng === "number") {
+            if (isValidZimbabweCoord(r.lat, r.lng)) {
               pts.push({
                 id: `ldn-${r.id}`,
-                lat: r.lat,
-                lng: r.lng,
+                lat: r.lat as number,
+                lng: r.lng as number,
                 title: r.district || r.province || "LDN Validation Plot",
                 subtitle: r.summary || "SDG 15.3.1 Ground-Truthing Site",
                 color: "#0b6b3a",
@@ -166,11 +167,11 @@ export default function NationalOverviewPage() {
             }>;
           };
           for (const r of (j.records ?? []).slice(0, 60)) {
-            if (typeof r.lat === "number" && typeof r.lng === "number") {
+            if (isValidZimbabweCoord(r.lat, r.lng)) {
               pts.push({
                 id: `int-${r._id}`,
-                lat: r.lat,
-                lng: r.lng,
+                lat: r.lat as number,
+                lng: r.lng as number,
                 title: r.name || "Restoration Intervention",
                 subtitle: [r.category, r.admin_area].filter(Boolean).join(" · "),
                 color: "#0284c7",
@@ -191,11 +192,11 @@ export default function NationalOverviewPage() {
             }>;
           };
           for (const s of j.sites ?? []) {
-            if (typeof s.lat === "number" && typeof s.lng === "number") {
+            if (isValidZimbabweCoord(s.lat, s.lng)) {
               pts.push({
                 id: `site-${s.id}`,
-                lat: s.lat,
-                lng: s.lng,
+                lat: s.lat as number,
+                lng: s.lng as number,
                 title: s.name || "EMA Monitoring Site",
                 subtitle: s.province || "Reference Network",
                 color: "#475569",

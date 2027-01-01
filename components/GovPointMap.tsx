@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import type LType from "leaflet";
-import { addBaseTileLayers } from "@/lib/map-markers";
+import { addBaseTileLayers, isValidZimbabweCoord } from "@/lib/map-markers";
 
 export type GovMapPoint = {
   id: string;
@@ -97,9 +97,7 @@ export default function GovPointMap({
 
       group.clearLayers();
 
-      const validPoints = points.filter(
-        (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0)
-      );
+      const validPoints = points.filter((p) => isValidZimbabweCoord(p.lat, p.lng));
 
       for (const p of validPoints) {
         const marker = L.circleMarker([p.lat, p.lng], {

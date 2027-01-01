@@ -9,6 +9,7 @@ import {
   createMarkerClusterGroup,
   createPinIcon,
   focusMarker,
+  isValidZimbabweCoord,
   loadLeafletWithCluster,
   type LegendItem,
 } from "@/lib/map-markers";
@@ -52,11 +53,12 @@ export default function MapView({ geojson, activeId, onSelect, mode = "mixed" }:
         let centerLat = -19.0154;
         let centerLng = 29.1549;
         if (geojson.features.length > 0) {
-          const lats = geojson.features.map((f) => f.geometry.coordinates[1]).filter(Boolean);
-          const lngs = geojson.features.map((f) => f.geometry.coordinates[0]).filter(Boolean);
-          if (lats.length) {
-            centerLat = lats.reduce((a, b) => a + b, 0) / lats.length;
-            centerLng = lngs.reduce((a, b) => a + b, 0) / lngs.length;
+          const validCoords = geojson.features
+            .map((f) => f.geometry?.coordinates)
+            .filter((c) => Array.isArray(c) && isValidZimbabweCoord(c[1], c[0]));
+          if (validCoords.length) {
+            centerLat = validCoords.reduce((a, c) => a + Number(c[1]), 0) / validCoords.length;
+            centerLng = validCoords.reduce((a, c) => a + Number(c[0]), 0) / validCoords.length;
           }
         }
 
@@ -109,7 +111,7 @@ export default function MapView({ geojson, activeId, onSelect, mode = "mixed" }:
     geojson.features.forEach((feature) => {
       const props = feature.properties || {};
       const [lng, lat] = feature.geometry.coordinates;
-      if (lat == null || lng == null || Number.isNaN(+lat) || Number.isNaN(+lng)) return;
+      if (!isValidZimbabweCoord(lat, lng)) return;
 
       const visual = classifyLdnSoilFeature(props);
       const isSoil = props._mapped_dep !== undefined || props.dep !== undefined;

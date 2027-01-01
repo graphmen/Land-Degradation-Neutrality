@@ -5,6 +5,31 @@ export interface MarkerVisual {
   label: string;
 }
 
+/**
+ * Geographic bounding box for Zimbabwe (with a small border buffer).
+ * Any point outside this extent is treated as an invalid/out-of-country GPS record
+ * and excluded from map rendering and bounds calculations.
+ */
+export const ZIMBABWE_BBOX = {
+  minLat: -22.55,
+  maxLat: -15.55,
+  minLng: 25.15,
+  maxLng: 33.15,
+} as const;
+
+export function isValidZimbabweCoord(lat: unknown, lng: unknown): boolean {
+  const la = typeof lat === "number" ? lat : Number(lat);
+  const ln = typeof lng === "number" ? lng : Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return false;
+  if (la === 0 && ln === 0) return false;
+  return (
+    la >= ZIMBABWE_BBOX.minLat &&
+    la <= ZIMBABWE_BBOX.maxLat &&
+    ln >= ZIMBABWE_BBOX.minLng &&
+    ln <= ZIMBABWE_BBOX.maxLng
+  );
+}
+
 export interface LegendItem {
   name: string;
   color: string;
