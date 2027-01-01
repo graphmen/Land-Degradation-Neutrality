@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Camera, MapPin, RefreshCw } from "lucide-react";
+import { AlertTriangle, MapPin, RefreshCw } from "lucide-react";
 import type { NationalOverviewPackage } from "@/lib/national-overview";
 import { useGovPlatform } from "@/components/GovPlatformContext";
 import type {
@@ -37,14 +37,6 @@ type DryRunSummary = {
   section_F?: Record<string, { pass?: boolean }>;
 };
 
-type PhotoRow = {
-  submission_id?: string | number;
-  download_url?: string | null;
-  district?: string | null;
-  source?: string | null;
-  filename?: string | null;
-};
-
 const STATUS_LABELS: Record<string, string> = {
   etl_complete: "Operational",
   json_loaded: "Loaded",
@@ -72,10 +64,9 @@ export default function NationalOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Live visual map & field photo strip state
+  // Live visual map state
   const [mapPoints, setMapPoints] = useState<GovMapPoint[]>([]);
   const [boundaries, setBoundaries] = useState<GovBoundaryOverlay[]>([]);
-  const [featuredPhotos, setFeaturedPhotos] = useState<PhotoRow[]>([]);
 
   const loadData = async () => {
     setLoading(true);
@@ -102,15 +93,14 @@ export default function NationalOverviewPage() {
   useEffect(() => {
     loadData();
 
-    // Load Zimbabwe provincial boundaries + representative spatial points + field photos in background
+    // Load Zimbabwe provincial boundaries + representative spatial points in background
     (async () => {
       try {
-        const [provRes, regRes, intRes, sitesRes, photoRes] = await Promise.all([
+        const [provRes, regRes, intRes, sitesRes] = await Promise.all([
           fetch("/boundaries/zwe-provinces.geojson").catch(() => null),
           fetch("/api/evidence/registry?type=ldn&limit=160").catch(() => null),
           fetch("/api/interventions?includeEma=true").catch(() => null),
           fetch("/api/reference/monitoring-sites").catch(() => null),
-          fetch("/api/export/photos").catch(() => null),
         ]);
 
         if (provRes && provRes.ok) {
@@ -207,14 +197,6 @@ export default function NationalOverviewPage() {
         }
 
         setMapPoints(pts);
-
-        if (photoRes && photoRes.ok) {
-          const pj = (await photoRes.json()) as { rows?: PhotoRow[] };
-          const withUrl = (pj.rows ?? [])
-            .filter((r) => Boolean(r.download_url))
-            .slice(0, 4);
-          setFeaturedPhotos(withUrl);
-        }
       } catch {
         // non-blocking visual enrichment
       }
@@ -756,59 +738,7 @@ export default function NationalOverviewPage() {
         </section>
       </div>
 
-      {/* 5. Live Field Evidence Highlights Strip (Real Zimbabwe Geotagged Photos) */}
-      {featuredPhotos.length > 0 && (
-        <section style={{ marginBottom: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <Camera size={15} color="#133a27" />
-              <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#475569" }}>
-                Recent Geotagged Field Evidence
-              </span>
-            </div>
-            <Link href="/gallery" style={{ fontSize: 12, color: "#005a2b", fontWeight: 600, textDecoration: "none" }}>
-              View full field gallery →
-            </Link>
-          </div>
-          <div className="gov-grid-4">
-            {featuredPhotos.map((ph, idx) => (
-              <Link
-                key={String(ph.submission_id ?? idx)}
-                href="/gallery"
-                style={{
-                  textDecoration: "none",
-                  color: "inherit",
-                  border: "1px solid #d5dce0",
-                  borderRadius: 5,
-                  overflow: "hidden",
-                  background: "#ffffff",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
-                <div style={{ height: 126, background: "#eef2f6", overflow: "hidden" }}>
-                  <img
-                    src={`/api/media?url=${encodeURIComponent(ph.download_url || "")}`}
-                    alt={ph.district || "Zimbabwe LDN field observation"}
-                    loading="lazy"
-                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                  />
-                </div>
-                <div style={{ padding: "8px 10px" }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "#11181c" }}>
-                    {ph.district || "Zimbabwe Field Plot"}
-                  </div>
-                  <div style={{ fontSize: 11, color: "#52606d", marginTop: 1 }}>
-                    {ph.source || "LDN Ground-Truthing"} · ID #{ph.submission_id}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* 6. Core Reporting Sections Directory */}
+      {/* 5. Core Reporting Sections Directory */}
       <section style={{ borderTop: "1px solid #dcdfe2", paddingTop: 16 }}>
         <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#52606d", marginBottom: 12 }}>
           Core Reporting Sections
